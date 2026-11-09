@@ -23,51 +23,45 @@ Status definitions:
 
 | Area | Component | Status | Notes |
 | :--- | :--- | :--- | :--- |
-| **Environment** | Hardware & Software Audit | **Verified** | Intel Core Ultra 5 125H, 24 GB RAM, CPU-only, Windows 11 SAC identified |
-| **Environment** | Git Repository Checkpoint | **Implemented** | Git initialized; dubious ownership & safe.directory handled |
-| **Recommendation** | Raw RetailRocket Inspection | **Verified** | 2.75M events, 1.4M users, 235K items verified |
-| **Recommendation** | Preprocessing Pipeline | **Verified** | `preprocessing.py` ran; generated sequences & item mappings |
-| **Recommendation** | SASRec Dataset Loader | **Tested** | `dataset.py` loads 742k examples; left-padded to 50 |
-| **Recommendation** | SASRec Model Architecture | **Tested** | 2 blocks, 2 heads, $d=64$, full catalogue scoring verified |
-| **Recommendation** | Baseline Smoke Test | **Tested** | `test_sasrec.py` passed (output shapes `[4, 64]` and `[4, 235061]`) |
-| **Recommendation** | Baseline Model Training | **Executed** | 1 epoch trained (`models/sasrec_baseline.pt`, loss: 0.2200) |
-| **Recommendation** | Repeat vs Novel Diagnostic | **Verified** | Discovered 53.26% repeat test targets in RetailRocket |
-| **Recommendation** | Corrected Evaluation Suite | **Verified** | Two-track evaluation (Repeat-aware vs Novel-item) implemented |
-| **Recommendation** | Popularity Baseline Benchmark | **Verified** | Train-only popularity completed (Repeat R@10: 0.006187, Novel R@10: 0.002878) |
-| **Recommendation** | 1-Epoch SASRec Benchmark | **Verified** | Evaluated (Repeat R@10: 0.001445, Novel R@10: 0.000053). Slower than popularity |
-| **Recommendation** | Training CPU Acceleration | **In progress** | Vectorized negative sampling & thread tuning needed |
-| **Recommendation** | Context Encoder | **In progress** | Embeddings for hour, weekday, weekend, event type |
-| **Recommendation** | Adaptive Gating Mechanism | **In progress** | $g = \sigma(W_g [h_s ; h_c] + b_g), h_f = g \odot h_s + (1-g) \odot h_c$ |
-| **Recommendation** | Fused Model Training & Ablation | **Not started** | Phase 4 comparison: SASRec vs Context vs Gated Fusion |
-| **Forecasting** | Demand Aggregation Pipeline | **Not started** | Phase 5: Daily product interaction aggregation (view/cart/tx) |
-| **Forecasting** | Demand Forecasting Models | **Not started** | Moving average, Seasonal Naive, LightGBM |
-| **Inventory** | Stockout Risk Detection | **Not started** | Phase 6: Simulated stock, lead times, reorder point |
-| **Inventory** | Replenishment Quantities | **Not started** | Safety stock and EOQ/replenishment recommendations |
-| **Caching** | Redis Cache Preloader | **Not started** | Phase 7: Demand-guided preloading |
-| **Caching** | Cache Policy Benchmarks | **Not started** | Comparison vs LRU, LFU, standard popularity |
-| **Backend** | FastAPI Endpoints | **Not started** | Phase 8 (Teammate 2): Endpoints for recs, forecast, stock |
-| **Frontend** | Customer & Admin Dashboard | **Not started** | Phase 8 (Teammate 3): Lightweight demo interface |
-| **Documentation** | Academic IEEE-style Paper & Slides | **In progress** | Research gap, methodology, and baseline results documented |
+| **Phase 0: Environment** | Hardware & Software Audit | **Verified** | Intel Core Ultra 5 125H, 24 GB RAM, CPU-only, Windows 11 SAC identified |
+| **Phase 0: Environment** | Git Repository Checkpoint | **Verified** | Git initialized; root commit `a059157` created |
+| **Phase 1: Recommendation** | Raw RetailRocket Ingestion | **Verified** | 2.75M events, 1.4M users, 235K items verified |
+| **Phase 1: Recommendation** | Preprocessing Pipeline | **Verified** | `preprocessing.py` ran; generated sequences & item mappings |
+| **Phase 1: Recommendation** | Dataset Loader (Context-Aware) | **Implemented** | `dataset.py` upgraded to return item + temporal + behavioural context |
+| **Phase 1: Recommendation** | Baseline SASRec Model | **Tested** | 2 blocks, 2 heads, $d=64$, full catalogue scoring verified |
+| **Phase 1: Recommendation** | Target Distribution Diagnostic | **Verified** | Discovered 53.26% repeat test targets in RetailRocket |
+| **Phase 1: Recommendation** | Two-Track Evaluation Protocol | **Verified** | Repeat-aware vs Novel-item evaluation implemented in `evaluate.py` |
+| **Phase 1: Recommendation** | Popularity Baseline Benchmark | **Verified** | Train-only popularity completed (Repeat R@10: 0.006187, Novel R@10: 0.002878) |
+| **Phase 1: Recommendation** | 1-Epoch SASRec Benchmark | **Verified** | Repeat R@10: 0.001445, Novel R@10: 0.000053 |
+| **Phase 2: Recommendation** | Context Encoder Module | **Implemented** | `context_encoder.py`: Embeds hour, weekday, weekend, event; projects to $d=64$ |
+| **Phase 3: Recommendation** | Learnable Adaptive Gating | **Implemented** | `adaptive_fusion.py`: $g = \sigma(W_g [h_s ; h_c] + b_g), h_f = g \odot h_s + (1-g) \odot h_c$ |
+| **Phase 3: Recommendation** | Full Adaptive Model | **Implemented** | `AdaptiveContextSASRec`: End-to-end model with scoring & 5 ablation modes |
+| **Phase 3: Recommendation** | Adaptive Training Loop | **Implemented** | `train_adaptive.py`: Configurable batch size, thread tuning, BPR loss |
+| **Phase 4: Research Testing** | Adaptive Model Smoke Test | **Implemented** | `tests/test_adaptive_fusion.py`: Verifies shapes, gate bounds, gradient flow |
+| **Phase 4: Research Testing** | Ablation Experiments | **Not started** | Benchmark SASRec vs Context vs Fixed vs Concat vs Adaptive |
+| **Phase 5: Forecasting** | Daily Demand Aggregation | **Not started** | Group by day & item; distinguish view, cart, transaction |
+| **Phase 5: Forecasting** | Forecasting Baselines & Models | **Not started** | Moving average, Seasonal Naive, LightGBM |
+| **Phase 6: Inventory** | Stockout Risk & Safety Stock | **Not started** | Simulated inventory, lead time, reorder point logic |
+| **Phase 7: Caching** | Redis Cache Preloader | **Not started** | Demand-ranked preloading vs LRU/LFU/Popularity |
+| **Phase 8: Backend & UI** | FastAPI APIs & Dashboard | **Not started** | Teammate modules: Endpoints, customer page, admin dashboard |
+| **Phase 9: Documentation** | Theoretical Methodology | **Verified** | `docs/RESEARCH_METHODOLOGY.md` complete with math & diagrams |
 
 ---
 
-## 2. Immediate 40% Milestone Plan (By Tomorrow)
+## 2. Implemented Code Inventory & Roles
 
-To reach a defensible, presentation-ready 40% milestone:
-
-1. **System & Security Resolution (Phase 0):** Document the Smart App Control setting so PyTorch CPU executes without policy interception.
-2. **Git Baseline Checkpoint (Phase 0):** Stage existing code and create the initial commit.
-3. **Optimized Baseline Dataset & Training Speedup (Phase 1):** Vectorize negative sampling in `dataset.py` so CPU training does not stall.
-4. **Context Encoder Implementation (Phase 2):**
-   - Create `recommendation/context_encoder.py`.
-   - Embed `hour` (0..23), `weekday` (0..6), `is_weekend` (0..1), and `event_type` (view=1, cart=2, tx=3).
-   - Project concatenated embeddings to dimension $d=64$ ($h_c$).
-5. **Adaptive Gating Implementation (Phase 3):**
-   - Create `recommendation/adaptive_fusion.py` (or integrate into `sasrec.py`).
-   - Implement learnable gating layer: $g = \text{sigmoid}(W_g [h_s ; h_c] + b_g)$.
-   - Fused representation: $h_f = g \odot h_s + (1 - g) \odot h_c$.
-6. **Architecture Unit & Smoke Tests:**
-   - Write `tests/test_adaptive_fusion.py`.
-   - Validate tensor shapes, gradient propagation, and numerical stability.
-7. **Document Architecture & Methodology:**
-   - Write `docs/RESEARCH_METHODOLOGY.md` containing the exact mathematical formulation, architecture diagram, and baseline comparison table.
+| File | Purpose | Phase |
+| :--- | :--- | :--- |
+| [`recommendation/preprocessing.py`](file:///G:/New%20folder/recommendation/preprocessing.py) | Data cleaning, chronological sorting, context extraction | Phase 1 |
+| [`recommendation/dataset.py`](file:///G:/New%20folder/recommendation/dataset.py) | Sequential Dataset with optional context return & negative sampling | Phase 1 & 2 |
+| [`recommendation/sasrec.py`](file:///G:/New%20folder/recommendation/sasrec.py) | Self-attentive sequential model (SASRec baseline) | Phase 1 |
+| [`recommendation/context_encoder.py`](file:///G:/New%20folder/recommendation/context_encoder.py) | Encodes temporal & behavioural context to $h_c \in \mathbb{R}^{64}$ | Phase 2 |
+| [`recommendation/adaptive_fusion.py`](file:///G:/New%20folder/recommendation/adaptive_fusion.py) | Learnable Adaptive Gate + Fused Architecture + Ablation modes | Phase 3 |
+| [`recommendation/train.py`](file:///G:/New%20folder/recommendation/train.py) | Baseline SASRec training pipeline | Phase 1 |
+| [`recommendation/train_adaptive.py`](file:///G:/New%20folder/recommendation/train_adaptive.py) | Adaptive model training pipeline with multi-threading | Phase 3 |
+| [`recommendation/evaluate.py`](file:///G:/New%20folder/recommendation/evaluate.py) | Two-track evaluation (Repeat-aware vs Novel-item) & Popularity | Phase 1 & 4 |
+| [`tests/test_sasrec.py`](file:///G:/New%20folder/tests/test_sasrec.py) | Smoke test for baseline SASRec | Phase 1 |
+| [`tests/test_adaptive_fusion.py`](file:///G:/New%20folder/tests/test_adaptive_fusion.py) | Smoke test for context encoder, gate, gradients & ablations | Phase 3 |
+| [`docs/ENVIRONMENT_REPORT.md`](file:///G:/New%20folder/docs/ENVIRONMENT_REPORT.md) | Hardware audit (24GB RAM, Core Ultra 5 125H) & Smart App Control | Phase 0 |
+| [`docs/RESEARCH_METHODOLOGY.md`](file:///G:/New%20folder/docs/RESEARCH_METHODOLOGY.md) | Theoretical architecture, formulas, diagrams & evaluation rules | Phase 9 |
+| [`docs/PROJECT_PROGRESS.md`](file:///G:/New%20folder/docs/PROJECT_PROGRESS.md) | Ongoing master status and handover tracking | All |
