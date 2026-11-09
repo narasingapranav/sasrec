@@ -86,12 +86,10 @@ class SASRec(nn.Module):
             diagonal=1
         )
 
-        padding_mask = sequences.eq(0)
-
+        # Causal mask alone avoids PyTorch MHA all-masked NaN in eval mode
         x = self.transformer(
             x,
-            mask=causal_mask,
-            src_key_padding_mask=padding_mask
+            mask=causal_mask
         )
 
         x = self.layer_norm(x)
