@@ -1,0 +1,778 @@
+FINAL YEAR PROJECT
+COMPLETE PROJECT SUMMARY & TECHNICAL HANDOVER
+
+Core research title:
+Adaptive Context Fusion for Sequential Recommendation
+
+Full system title:
+Adaptive AI-Driven E-commerce Recommendation, Demand Forecasting, Inventory Management and Predictive Caching System
+
+Status snapshot: 8 November 2026
+
+
+DOCUMENT PURPOSE AND STATUS CONVENTION
+======================================
+
+This document consolidates the project idea, research direction, architecture, dataset, implementation completed so far, actual experimental results, known issues, team responsibilities and remaining roadmap.
+
+Status labels are deliberately strict:
+- Implemented and executed: code was run.
+- Smoke-tested: basic behaviour and tensor shapes were checked.
+- Planned: not implemented yet.
+
+Do not report planned work as completed.
+
+
+1. PROJECT IDENTITY
+===================
+
+Domain:
+Artificial Intelligence, Deep Learning, Sequential Recommendation Systems, Predictive Analytics and Intelligent E-commerce Systems.
+
+Project description:
+We are developing an intelligent e-commerce system centred on a context-aware sequential recommendation model. The model uses SASRec to learn from the order of a user's product interactions and is intended to extend it with temporal and behavioural context through a learnable adaptive gating mechanism.
+
+Beyond recommendations, the planned system forecasts product demand, identifies potential inventory risks and uses predicted product demand or request frequency to support predictive caching with Redis.
+
+RetailRocket is the primary real-world interaction dataset. Inventory quantities will need to be simulated or sourced separately because RetailRocket does not provide actual warehouse stock levels.
+
+
+2. PROBLEM STATEMENT AND MOTIVATION
+===================================
+
+Conventional recommendation approaches may not fully model the order of user interactions, may underuse contextual signals such as time and event type, and may not adapt the relative influence of sequential behaviour and context for each prediction.
+
+Separately, recommendation, demand forecasting, inventory decisions and caching are often implemented as disconnected functions.
+
+The project aims to investigate whether adaptively combining sequential behaviour with temporal and behavioural context can improve next-item recommendation, and to demonstrate how recommendation and demand signals can support downstream e-commerce operations.
+
+Main research question:
+Can a sequential recommendation model improve next-item prediction by adaptively combining a user's sequential behaviour with temporal and behavioural context?
+
+Supporting questions:
+- Do contextual features improve recommendation quality over a SASRec baseline?
+- Can a learnable gate determine the relative importance of sequential and contextual representations?
+- Can historical product interactions support product-level demand forecasting?
+- Can demand predictions support stockout-risk identification and replenishment suggestions?
+- Can predicted request frequency improve caching performance compared with conventional policies?
+
+
+3. OBJECTIVES AND SCOPE
+=======================
+
+Objective 1 — Sequential recommendation:
+Use SASRec to predict the next product from a user's interaction sequence.
+
+Objective 2 — Adaptive context fusion:
+Combine sequential and contextual representations using a learnable gate.
+
+Objective 3 — Demand forecasting:
+Estimate future product-level demand from historical interactions.
+
+Objective 4 — Inventory intelligence:
+Identify stockout risks and suggest replenishment using stock and lead-time assumptions.
+
+Objective 5 — Predictive caching:
+Preload likely-to-be-requested products into Redis and measure performance.
+
+
+4. RESEARCH MODEL AND PROPOSED CONTRIBUTION
+===========================================
+
+4.1 SASRec as the base model
+
+SASRec (Self-Attentive Sequential Recommendation) uses self-attention to model relationships within a user's ordered interaction history.
+
+For example:
+Product A → Product B → Product C
+
+The model processes the sequence to form a representation of the user's current interests, which is then used to score candidate next products.
+
+SASRec was selected because it is a suitable deep-learning baseline for sequential recommendation and provides a clear architecture that can be extended with contextual information.
+
+4.2 Context branch
+
+The planned context encoder will process:
+- Hour of interaction.
+- Day of the week.
+- Weekend indicator.
+- Event type: view, add-to-cart or transaction.
+
+The context encoder will produce a contextual representation h_c. The SASRec branch produces a sequential representation h_s.
+
+4.3 Adaptive gating mechanism
+
+The proposed gate is:
+
+g = sigmoid(W_g [h_s ; h_c] + b_g)
+
+The fused representation is:
+
+h_f = g ⊙ h_s + (1 − g) ⊙ h_c
+
+Where:
+- h_s is the sequential representation.
+- h_c is the contextual representation.
+- g is the learned gate.
+- W_g and b_g are trainable parameters.
+- sigmoid is the activation function.
+- ⊙ denotes element-wise multiplication.
+
+The fused representation h_f will be used to score candidate products.
+
+Intended benefit:
+The model can learn how much to rely on sequential behaviour versus contextual information instead of assigning fixed weights. Time and event type may be more informative for some interactions than others.
+
+Research caution:
+Gated context fusion is a proposed mechanism, not proof of a completely novel research idea. The literature review must establish the precise gap and compare related approaches. The novelty claim should be limited to the specific architecture, context signals, training/evaluation design or empirical contribution actually demonstrated.
+
+
+5. PLANNED END-TO-END ARCHITECTURE
+=================================
+
+1. Collect user interaction events.
+2. Clean data, sort events chronologically and construct user sequences.
+3. Generate sequential representations using SASRec.
+4. Generate temporal and behavioural representations using a context encoder.
+5. Fuse both representations using the learnable adaptive gate.
+6. Score products and produce next-item recommendations.
+7. Separately forecast product-level demand.
+8. Use demand estimates and stock/lead-time assumptions for inventory alerts and replenishment suggestions.
+9. Use predicted demand or request frequency to select products for Redis predictive caching.
+10. Expose functionality through backend APIs and a simple frontend.
+
+This is the intended complete architecture. It is not a statement that every block has already been implemented.
+
+
+6. DATASET: RETAILROCKET
+========================
+
+RetailRocket is the primary dataset for recommendation research.
+
+Raw files acquired and inspected:
+- events.csv
+- item_properties_part1.csv
+- item_properties_part2.csv
+- category_tree.csv
+
+Dataset statistics:
+
+Total interactions: 2,756,101
+Unique users: 1,407,580
+Unique items: 235,061
+View events: 2,664,312
+Add-to-cart events: 69,332
+Transaction events: 22,457
+
+Event types and preprocessing weights:
+
+View:
+- Meaning: User viewed a product.
+- Assigned weight: 1.
+
+Add-to-cart:
+- Meaning: User added a product to cart.
+- Assigned weight: 2.
+
+Transaction:
+- Meaning: User completed a transaction.
+- Assigned weight: 3.
+
+The event weights are currently assigned during preprocessing but are not yet used by the SASRec training objective.
+
+Dataset limitations and safeguards:
+- RetailRocket does not provide actual warehouse stock-on-hand quantities. Inventory experiments need simulated stock or a separately sourced inventory dataset, with assumptions documented.
+- Views and add-to-cart events are not completed sales. Transaction events are the closest available signal for completed purchases.
+- The dataset is highly sparse and many users have very short histories.
+- Recommendation experiments must avoid leakage by calculating popularity and other learned statistics from training data only.
+
+
+7. DEVELOPMENT ENVIRONMENT AND REPOSITORY
+==========================================
+
+Operating system: Windows
+Python: 3.13.5
+PyTorch: 2.15.0+cpu
+Training hardware: CPU-only environment
+
+Project root:
+D:\coding\projects\recomendation\adaptive-ecommerce-system
+
+Parent directory:
+D:\coding\projects\recomendation
+
+Raw archive:
+D:\coding\projects\recomendation\archive
+
+Libraries successfully imported during environment checks:
+- NumPy
+- Pandas
+- scikit-learn
+- Matplotlib
+- FastAPI
+- Redis
+- PyTorch
+
+Current folder structure:
+
+adaptive-ecommerce-system/
+├── data/
+│   ├── raw/
+│   └── processed/
+├── recommendation/
+├── forecasting/
+├── inventory/
+├── caching/
+├── backend/
+├── tests/
+├── models/
+├── notebooks/
+├── docs/
+└── .venv/
+
+
+8. IMPLEMENTATION COMPLETED
+===========================
+
+8.1 Dataset acquisition and inspection
+
+Status: Completed.
+
+The raw RetailRocket CSV files were located and inspected. Event counts, unique users, unique products and event distributions were verified.
+
+8.2 Preprocessing pipeline
+
+File:
+recommendation/preprocessing.py
+
+Status:
+Implemented and executed.
+
+The pipeline:
+1. Loads event data and removes rows missing required fields.
+2. Retains supported event types.
+3. Converts Unix timestamps in milliseconds to datetime.
+4. Derives hour, weekday and weekend features.
+5. Assigns event weights: view=1, add-to-cart=2, transaction=3.
+6. Sorts interactions chronologically for each visitor.
+7. Maps original product IDs to contiguous IDs 1..235,061, reserving 0 for padding.
+8. Keeps users with at least three total events.
+9. Splits chronologically: all but the last two events for training, second-last for validation, last for testing.
+
+Preprocessing results:
+- Eligible users: 200,028.
+- Training interactions: 942,501.
+- Average training sequence length: 4.711845.
+- Maximum training sequence length: 7,755.
+- Users with at least two training interactions: 120,416.
+- Users with exactly one training interaction: 79,612.
+- 99th percentile of training sequence length: 36.
+- Maximum sequence length selected for SASRec: 50.
+
+Generated files:
+- data/processed/sequences.jsonl
+- data/processed/item_mapping.json
+- data/processed/metadata.json
+
+8.3 SASRec dataset
+
+File:
+recommendation/dataset.py
+
+Status:
+Implemented and smoke-tested.
+
+The SASRecDataset class:
+- Loads JSONL sequences.
+- Skips users with fewer than two training interactions.
+- Creates prefix-to-next-item examples.
+- Left-pads sequences to length 50.
+- Samples a negative item.
+- Returns sequence, positive-item and negative-item tensors.
+
+Observed training data:
+- 120,416 eligible users.
+- 742,473 prefix-next-item training examples.
+
+8.4 SASRec model
+
+File:
+recommendation/sasrec.py
+
+Status:
+Implemented and smoke-tested.
+
+Implemented components:
+- Item embeddings.
+- Positional embeddings.
+- Transformer encoder.
+- Multi-head self-attention.
+- Causal attention mask.
+- Padding mask.
+- Layer normalization.
+- Dropout.
+- Full-catalogue item scoring.
+
+Initial hyperparameters:
+- Maximum sequence length: 50.
+- Embedding dimension: 64.
+- Attention heads: 2.
+- Transformer blocks: 2.
+- Dropout: 0.2.
+- Feed-forward dimension: 256.
+
+The model produces a 64-dimensional user representation. Full-catalogue scoring returns scores for 235,061 products. Item ID 0 is reserved for padding.
+
+8.5 Smoke test
+
+File:
+tests/test_sasrec.py
+
+Status:
+Passed.
+
+Observed results:
+- Dataset size: 742,473.
+- Input sequence shape: torch.Size([50]).
+- Model output shape: torch.Size([4, 64]).
+- Catalogue score shape: torch.Size([4, 235061]).
+- Overall result: SASRec smoke test PASSED.
+
+8.6 Training pipeline
+
+File:
+recommendation/train.py
+
+Status:
+Implemented; one initial epoch executed.
+
+Training setup:
+- DataLoader batch size: 128.
+- Optimizer: Adam.
+- Learning rate: 0.001.
+- Loss: BPR loss.
+- Gradient clipping: maximum norm 5.
+
+BPR loss:
+mean(softplus(negative_score - positive_score))
+
+Training result:
+- Epochs completed: 1.
+- Training loss: 0.220012.
+- Saved checkpoint: models/sasrec_baseline.pt.
+
+The checkpoint stores model state, optimizer state and training configuration. One epoch is an initial run only; training loss alone does not demonstrate recommendation quality.
+
+8.7 Initial evaluation
+
+File:
+recommendation/evaluate.py
+
+Status:
+Initial evaluation executed, but its methodology was subsequently found unsuitable for the overall repeat-aware task.
+
+Initial metrics:
+- Recall@10: 0.000025.
+- NDCG@10: 0.000009.
+- Hit Rate@10: 0.000025.
+
+These values must not be reported as final model performance. The evaluator masked historical products, including cases where the true test target was a repeat interaction.
+
+
+9. CRITICAL EVALUATION ISSUE DISCOVERED
+=======================================
+
+Files:
+- recommendation/check_repeats.py
+- recommendation/check_novel.py
+
+Status:
+Diagnostic analysis completed.
+
+Test-target distribution:
+- Total evaluation users: 120,416.
+- Repeated test targets: 64,135 (53.26%).
+- Novel-item test targets: 56,281 (46.74%).
+
+Of the repeated targets, 55,333 were already present in the original training history.
+
+Why this matters:
+The original evaluator masked previously interacted products by setting their scores to negative infinity. When the true test target was already in the user's history, the evaluator made that target impossible to recommend.
+
+Since 53.26% of test targets were repeats, the original evaluation policy invalidated a large portion of the overall next-event test.
+
+Conclusion:
+The initial metrics are diagnostic history only, not reliable final performance. The evaluation protocol must be corrected before comparing models or making accuracy claims.
+
+
+10. CORRECT EVALUATION PLAN
+===========================
+
+10.1 Experiment A — repeat-aware next-item prediction
+
+- Evaluate all 120,416 eligible users.
+- Do not mask previously interacted items.
+- Allow repeat recommendations.
+- Calculate Recall@10, NDCG@10 and Hit Rate@10.
+
+10.2 Experiment B — novel-item recommendation
+
+- Evaluate only the 56,281 users whose test target is not in the training-plus-validation history.
+- Mask previously interacted items.
+- Recommend new products and measure whether the true novel target appears in the top 10.
+- Report this task separately from repeat-aware prediction because the candidate policy and evaluation population differ.
+
+10.3 Baselines and fairness requirements
+
+- Popularity baseline: calculate item popularity from training interactions only.
+- Rank the full item catalogue rather than taking only the global top 10 and then removing seen items.
+- For novel-item evaluation, scan the popularity ranking and backfill until 10 eligible candidates are obtained.
+- Compare popularity, SASRec, context-aware SASRec and adaptive context-fusion SASRec.
+- Use validation data for model selection and hyperparameter tuning; reserve test data for final evaluation.
+- Ensure candidate filtering is consistent with the task being evaluated.
+
+The earlier popularity diagnostic reported 163 hits for popularity versus 3 for SASRec, but its candidate list did not refill after filtering seen products. That comparison is not a final fair benchmark.
+
+
+11. WORK NOT YET IMPLEMENTED
+============================
+
+11.1 Context encoder and adaptive gate
+
+Not implemented yet.
+
+The preprocessing stage retains contextual fields, but the current SASRec dataset/model does not consume them.
+
+Pending:
+- Context embeddings/encoding.
+- Gate computation.
+- Fused representation.
+- Training and evaluation of the complete model.
+
+11.2 Demand forecasting
+
+Not implemented yet.
+
+Proposed steps:
+- Aggregate product interactions by day.
+- Define the target carefully; separate transactions from views and cart additions.
+- Create lag and rolling-window features.
+- Establish moving-average and seasonal-naive baselines.
+- Evaluate a stronger model such as LightGBM/XGBoost; consider LSTM only if justified.
+- Report appropriate metrics such as MAE, RMSE, WAPE or MASE.
+
+11.3 Inventory intelligence
+
+Not implemented yet.
+
+Planned features:
+- Simulated stock levels.
+- Supplier lead times.
+- Safety stock.
+- Reorder points.
+- Stockout-risk flags.
+- Replenishment quantities.
+
+Clearly label all simulated stock values and assumptions because RetailRocket does not include warehouse inventory.
+
+11.4 Predictive caching
+
+Not implemented yet.
+
+Planned steps:
+- Rank products by predicted demand/request frequency.
+- Select products for Redis preloading.
+- Compare predictive caching against LRU, LFU and popularity-based caching.
+- Measure cache hit ratio, miss ratio, response latency and database query reduction.
+
+11.5 Backend and frontend
+
+Integration status has not been confirmed as completed.
+
+The planned backend exposes model predictions and connects data, APIs and Redis. The planned UI is a lightweight demonstration rather than a large commercial e-commerce site.
+
+
+12. UI RECOMMENDATION
+=====================
+
+A UI is recommended for demonstrating the integrated system, but it is not required to implement or validate the ML research model. Keep it small and functional.
+
+Suggested screens:
+- Customer page: product catalogue, search, product details and personalized next-item recommendations.
+- Recommendation display: ranked recommended products; optionally show a simple explanation of contextual signals.
+- Admin dashboard: demand forecasts, stockout alerts and replenishment suggestions.
+- Caching/system view: cache hit/miss ratio, latency and frequently requested products.
+
+The recommendation research should be judged primarily through architecture, methodology, metrics and experiments—not visual complexity.
+
+
+13. TEAM RESPONSIBILITIES
+=========================
+
+User:
+- ML/DL models.
+- Recommendation architecture.
+- Model training and evaluation.
+- Experiments and research contribution.
+
+Teammate 2:
+- Backend.
+- APIs.
+- Database.
+- Redis and integration.
+
+Teammate 3:
+- Frontend/UI.
+- System demonstration.
+
+The user's main focus is ML/DL. UI and backend should remain with the teammates unless the team later changes the division.
+
+
+14. CURRENT REPOSITORY FILE INVENTORY
+=====================================
+
+recommendation/preprocessing.py
+Purpose: Cleaning, feature derivation and sequence generation.
+Status: Implemented and executed.
+
+recommendation/dataset.py
+Purpose: PyTorch sequential dataset and negative sampling.
+Status: Implemented and tested.
+
+recommendation/sasrec.py
+Purpose: SASRec architecture.
+Status: Implemented and tested.
+
+recommendation/train.py
+Purpose: Training pipeline.
+Status: Implemented; one epoch run.
+
+recommendation/evaluate.py
+Purpose: Recommendation evaluation.
+Status: Initial version run; correction pending.
+
+recommendation/diagnose.py
+Purpose: Popularity diagnostic.
+Status: Initial diagnostic; fairness correction pending.
+
+recommendation/check_repeats.py
+Purpose: Repeated-target analysis.
+Status: Executed.
+
+recommendation/check_novel.py
+Purpose: Novel-target analysis.
+Status: Executed.
+
+tests/test_sasrec.py
+Purpose: Smoke test.
+Status: Passed.
+
+models/sasrec_baseline.pt
+Purpose: Initial model checkpoint.
+Status: Saved.
+
+data/processed/sequences.jsonl
+Purpose: Processed user sequences.
+Status: Generated.
+
+data/processed/item_mapping.json
+Purpose: Product ID mapping.
+Status: Generated.
+
+data/processed/metadata.json
+Purpose: Dataset metadata.
+Status: Generated.
+
+
+15. IMMEDIATE ROADMAP AND PRIORITIES
+====================================
+
+PHASE 1 — Reliable SASRec baseline
+
+1. Inspect the current evaluate.py before changing it; do not assume a proposed replacement was already copied or executed.
+2. Implement repeat-aware and novel-item evaluation correctly.
+3. Fix the popularity baseline so it returns a full top-10 eligible list.
+4. Run the existing checkpoint through corrected evaluation.
+5. Train additional epochs and monitor validation metrics.
+6. Tune a small, controlled set of hyperparameters suitable for CPU training.
+
+PHASE 2 — Core research contribution
+
+1. Extend the dataset to return temporal and behavioural context.
+2. Implement the context encoder.
+3. Implement the learnable adaptive gate.
+4. Train the fused model.
+5. Compare against SASRec using the same evaluation protocol.
+6. Run ablations: remove context, remove gate and compare alternative fusion choices.
+
+PHASE 3 — Supporting modules
+
+1. Build product-level demand aggregation and forecasting baselines.
+2. Implement inventory logic using documented simulated stock and lead-time assumptions.
+3. Implement Redis predictive caching and compare against conventional policies.
+
+PHASE 4 — Integration and delivery
+
+1. Expose recommendation and supporting modules through backend APIs.
+2. Connect database and Redis.
+3. Build the minimal customer page and admin dashboard.
+4. Test the integrated workflow.
+5. Complete the literature review, methodology, experiments, limitations and final report.
+
+
+16. HONEST PROGRESS SNAPSHOT
+============================
+
+Project idea and scope: Defined.
+Dataset acquisition and inspection: Completed.
+Preprocessing: Implemented and executed.
+Sequential dataset: Implemented and smoke-tested.
+SASRec architecture: Implemented and smoke-tested.
+Training pipeline: Implemented.
+Initial training: One epoch completed.
+Checkpoint: Saved.
+Initial evaluation: Executed, but not valid as final overall metric.
+Repeat/novel target diagnosis: Completed.
+Corrected evaluation: Pending execution.
+Fair popularity baseline: Pending correction.
+Context encoder: Not implemented.
+Adaptive gating: Not implemented.
+Comparative/ablation experiments: Pending.
+Demand forecasting: Not implemented.
+Inventory management: Not implemented.
+Predictive caching: Not implemented.
+Backend integration: Pending confirmation.
+Frontend/UI: Pending confirmation.
+Final system evaluation: Pending.
+
+
+17. KEY CONSTRAINTS AND DECISIONS TO PRESERVE
+=============================================
+
+- RetailRocket is the primary real-world recommendation dataset.
+- SASRec is the initial baseline; adaptive context fusion is the central research contribution.
+- Temporal and behavioural context are the planned contextual inputs.
+- The learnable gate is proposed but has not yet been implemented.
+- RetailRocket has no actual stock-on-hand values; inventory needs simulated or external data.
+- Do not describe views or cart additions as confirmed sales.
+- Do not use test data to calculate popularity or tune the model.
+- Do not compare repeat-aware and novel-item metrics as if they were the same task.
+- The current environment is CPU-only; choose training experiments accordingly.
+- Preserve existing working code and make incremental changes rather than recreating modules unnecessarily.
+- Do not claim an experiment passed without seeing its actual execution output.
+
+
+18. INSTRUCTIONS FOR ANOTHER AI ASSISTANT OR DEVELOPER
+======================================================
+
+Before editing code, inspect the current repository and the exact versions of the files. The user is working on Windows CMD and prefers exact commands, incremental file changes and explanations of why each change is needed.
+
+1. Start by checking the current evaluate.py and diagnose.py.
+2. Do not assume corrected evaluation code has been pasted or run.
+3. Fix evaluation methodology and popularity baseline first.
+4. Use validation metrics for tuning and reserve the test set for final reporting.
+5. Only after reliable baseline evaluation, implement the context encoder and adaptive gate.
+6. Do not jump to forecasting, inventory or caching before the core recommendation research is evaluated.
+7. Clearly distinguish implemented, executed, tested, planned and proposed work.
+8. Ask the user to share terminal output before declaring success.
+
+
+19. FINAL PROJECT GOAL
+======================
+
+The final goal is to demonstrate an end-to-end intelligent e-commerce system in which a deep-learning model learns user interaction sequences, a context encoder captures temporal and behavioural information, and an adaptive gate learns to combine those representations for next-item recommendation.
+
+Product-level demand forecasting will support inventory-risk and replenishment logic, while predicted demand/request frequency will guide Redis predictive caching. A backend and lightweight frontend will make the integrated system demonstrable.
+
+The most important research result is a fair experimental demonstration of whether adaptive context fusion improves sequential recommendation over the SASRec baseline. The project should not rely on a complex UI or a collection of modules alone; the central model contribution must be implemented, evaluated and supported by evidence.
+
+
+20. IMMEDIATE NEXT ACTION
+=========================
+
+First task:
+Inspect and correct the evaluation of the existing SASRec checkpoint, then establish a fair popularity baseline.
+
+Once trustworthy baseline metrics are available:
+Implement the context encoder and adaptive gating mechanism.
+
+END OF PROJECT HANDOVER
+
+21. MILESTONE UPDATE — EVALUATION PROTOCOL
+==========================================
+
+Completed implementation:
+- `recommendation/evaluate.py` now evaluates repeat-aware next-item prediction
+  without masking historical items.
+- Novel-item evaluation now includes only users whose test target is absent from
+  the train-plus-validation history and masks that history consistently.
+- Recall@10, HitRate@10 and NDCG@10 are accumulated without retaining all
+  predictions in memory.
+- The popularity baseline is calculated from training interactions only and
+  backfills candidates after excluding a user's history for the novel-item task.
+- Results are written to `results/sasrec_baseline_evaluation.json` when the full
+  evaluator completes.
+- `recommendation/diagnose.py` uses the same popularity implementation.
+
+Executed validation:
+- Python syntax checks passed.
+- `tests/test_sasrec.py` passed in the project environment.
+- Popularity baseline completed on 120,416 repeat-aware users and 56,281
+  novel-item users.
+- Popularity baseline results:
+  - Repeat-aware Recall@10: 0.0061868855
+  - Repeat-aware NDCG@10: 0.0034714612
+  - Novel-item Recall@10: 0.0028784137
+  - Novel-item NDCG@10: 0.0013779202
+
+Still pending:
+- Full SASRec checkpoint evaluation on CPU. The first run was stopped after
+  approximately ten minutes without progress output; no SASRec metrics are
+  reported as completed.
+- Install/use of pytest is not part of this milestone; the repository currently
+  does not include pytest in its environment.
+
+Additional evaluation improvement:
+- `recommendation/evaluate.py` now accepts `--split validation` or
+  `--split test`.
+- Validation evaluation uses only `train_items` as history and evaluates
+  `validation_item`.
+- Test evaluation uses `train_items + validation_item` as history and
+  evaluates `test_item`.
+- Results are saved separately as
+  `results/sasrec_baseline_validation_evaluation.json` and
+  `results/sasrec_baseline_test_evaluation.json`.
+
+Phase 1 measured results:
+- Existing one-epoch SASRec checkpoint, repeat-aware test:
+  - Recall@10: 0.0014449907
+  - NDCG@10: 0.0009388642
+  - Hits: 174 / 120,416
+- Existing one-epoch SASRec checkpoint, novel-item test:
+  - Recall@10: 0.0000533040
+  - NDCG@10: 0.0000193688
+  - Hits: 3 / 56,281
+- Train-only popularity baseline, repeat-aware test:
+  - Recall@10: 0.0061868855
+  - NDCG@10: 0.0034714614
+  - Hits: 745 / 120,416
+- Train-only popularity baseline, novel-item test:
+  - Recall@10: 0.0028784137
+  - NDCG@10: 0.0013779202
+  - Hits: 162 / 56,281
+- Existing one-epoch SASRec checkpoint, repeat-aware validation:
+  - Recall@10: 0.0014865134
+  - NDCG@10: 0.0009673918
+  - Hits: 179 / 120,416
+- Existing one-epoch SASRec checkpoint, novel-item validation:
+  - Recall@10: 0.0001513317
+  - NDCG@10: 0.0000564695
+  - Hits: 9 / 59,472
+
+Interpretation:
+- The current SASRec checkpoint does not beat the popularity baseline on either
+  evaluation task. This is a measured baseline finding, not a failure to hide.
+- Three CPU training attempts using batch sizes 128, 1024 and 4096 were stopped
+  before an epoch completed because the current Transformer/DataLoader pipeline
+  was too slow in this environment. No new training metrics are reported.
+- Per-epoch checkpoint preservation was added to `recommendation/train.py`.

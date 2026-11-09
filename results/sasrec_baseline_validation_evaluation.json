@@ -1,0 +1,39 @@
+{
+  "k": 10,
+  "split": "validation",
+  "evaluation_users": 120416,
+  "model": {
+    "checkpoint": "D:\\coding\\projects\\recomendation\\adaptive-ecommerce-system\\models\\sasrec_baseline.pt",
+    "repeat_aware": {
+      "users": 120416,
+      "hits": 179,
+      "recall": 0.0014865134201435025,
+      "ndcg": 0.0009673918004287484,
+      "hit_rate": 0.0014865134201435025
+    },
+    "novel_item": {
+      "users": 59472,
+      "hits": 9,
+      "recall": 0.0001513317191283293,
+      "ndcg": 5.6469478240251095e-05,
+      "hit_rate": 0.0001513317191283293
+    }
+  },
+  "popularity_baseline": {
+    "repeat_aware": {
+      "users": 120416,
+      "hits": 790,
+      "recall": 0.006560589954823279,
+      "ndcg": 0.0035540006060207937,
+      "hit_rate": 0.006560589954823279
+    },
+    "novel_item": {
+      "users": 59472,
+      "hits": 208,
+      "recall": 0.003497444175410277,
+      "ndcg": 0.0016174449404782738,
+      "hit_rate": 0.003497444175410277
+    },
+    "ranking_size": 104040
+  }
+}
