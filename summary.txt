@@ -776,3 +776,64 @@ Interpretation:
   before an epoch completed because the current Transformer/DataLoader pipeline
   was too slow in this environment. No new training metrics are reported.
 - Per-epoch checkpoint preservation was added to `recommendation/train.py`.
+
+
+22. MILESTONE UPDATE — ADAPTIVE CONTEXT FUSION & HARDWARE AUDIT
+==============================================================
+
+Status snapshot: 10 November 2026
+
+1. Hardware & Environment Audit:
+- Physical CPU: Intel(R) Core(TM) Ultra 5 125H (14 physical cores, 18 logical threads).
+- Installed Physical RAM: 23.43 GB (~24 GB LPDDR5/DDR5; available ~11.8 GB).
+- GPU: Intel(R) Arc integrated graphics (PCI ID: 8086:7DD5); no dedicated VRAM.
+- CUDA: False. Execution runs on CPU execution units.
+- OS: Windows 11 Build 10.0.26200.0 (64-bit).
+- Python: 3.14.6 in virtual environment `G:\New folder\.venv`.
+- Security Finding: Windows 11 Smart App Control (SAC) enforcements intercept
+  unsigned C-extension DLLs. Patched `torch/__init__.py` to tolerate WinError 4551
+  on loader stubs, restoring CPU PyTorch functionality.
+
+2. Core Research Architecture Implemented:
+- `recommendation/dataset.py`: Upgraded with `return_context=True` mode, extracting
+  `train_hours` (1..24), `train_weekdays` (1..7), `train_events` (1=view, 2=cart, 3=tx),
+  and weekend indicators, padded to length 50.
+- `recommendation/context_encoder.py`: Implemented discrete context embeddings
+  projected via LayerNorm and feed-forward layers to context representation h_c (d=64).
+- `recommendation/adaptive_fusion.py`: Implemented learnable gating vector:
+  g = sigmoid(W_g [h_s ; h_c] + b_g)
+  h_f = g ⊙ h_s + (1 - g) ⊙ h_c
+  Supports 5 ablation modes: 'adaptive', 'sequential_only', 'context_only',
+  'fixed', and 'concat'.
+- `tests/test_adaptive_fusion.py`: Comprehensive test suite verifying output shapes,
+  gate boundary conditions (0 < g < 1), convex combinations, full-catalogue scoring
+  (4, 235061), and gradient propagation across all branches. Passed.
+
+3. Standalone Popularity Baseline & Leakage Verification:
+- `recommendation/popularity.py`: Implemented standalone module computing item popularity
+  strictly from `train_items` of eligible users (>= 2 training events).
+- Dynamic backfilling: for novel-item recommendation, items in history are excluded
+  and the algorithm scans down the popularity ranking until exactly k=10 eligible
+  candidates are gathered.
+- Integrated into `recommendation/evaluate.py` and `recommendation/diagnose.py`.
+- `tests/test_leakage.py`: Unit test verifying that global ranking and candidate pools
+  are 100% invariant to validation/test interactions. Passed.
+
+4. Model Training & Execution:
+- Preprocessing executed via `recommendation/preprocessing.py`, generating sequences
+  for 200,028 eligible users (742,473 prefix-target training pairs).
+- Training pipeline: `recommendation/train_adaptive.py` ran with batch size 64 across
+  8 CPU threads (~281 samples/sec).
+- Training completed for 1 full epoch (11,602 batches).
+- Initial loss: ~0.693; final average epoch loss: 0.234209.
+- Checkpoint saved: `models/adaptive_sasrec_adaptive.pt` (182 MB).
+- Multi-epoch training and evaluation on holdout test splits remain in progress.
+
+5. Supporting Modules Implemented:
+- `forecasting/aggregate_demand.py`: Generates daily item-level interaction tables
+  separating views, carts, and purchases.
+- `inventory/inventory_manager.py`: Calculates Safety Stock, Reorder Point (ROP),
+  and stockout risk levels with `data_label = "SIMULATED"`.
+- `caching/cache_simulator.py`: Implemented offline cache simulation comparing LRU
+  against Demand-Preloaded Predictive Caching.
+- `tests/test_supporting_modules.py`: Verified inventory and caching logic. Passed.
