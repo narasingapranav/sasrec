@@ -978,3 +978,26 @@ Milestone Conclusion:
 - Milestone 1 is completely fulfilled. The SASRec baseline is verified, reliable,
   and significantly outperforms the non-personalized train-only popularity benchmark
   across both evaluation tasks on both validation and holdout test splits.
+
+
+26. DATALOADER BENCHMARK & PRE-VECTORIZED NEGATIVE SAMPLING
+==========================================================
+
+Execution date: 10 November 2026
+Benchmark script: `recommendation/benchmark_vectorized_loader.py`
+Hardware: Intel(R) Core(TM) Ultra 5 125H (14 cores, 18 threads, torch threads=8)
+Dataset: 742,473 prefix-target sequences (Batch size = 64, 11,602 total batches)
+
+Benchmark Results:
+1. Pre-computation overhead:
+   - Vectorized negative tensor allocation for all 742k examples: 0.02s
+
+2. Pure DataLoader Throughput:
+   - Throughput: 13,420 samples/second (4.77 ms/batch)
+   - Estimated pure DataLoader epoch time: 55.3s (0.92 minutes)
+
+3. End-to-End Training Step Throughput (DataLoader + Forward + Backward + Optimizer):
+   - Average step time: 197.6 ms/step
+   - Training throughput: 324 samples/second
+   - Estimated time for 1 FULL EPOCH (742,473 examples): 38.2 minutes
+   - Requirement status: <= 40 minutes per epoch PASSED.
