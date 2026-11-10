@@ -28,16 +28,16 @@ Status definitions:
 | **Phase 1: Recommendation** | Raw RetailRocket Ingestion | **Verified** | 2.75M events, 1.4M users, 235K items verified |
 | **Phase 1: Recommendation** | Preprocessing Pipeline | **Verified** | `preprocessing.py` ran; generated sequences & item mappings |
 | **Phase 1: Recommendation** | Dataset Loader (Context-Aware) | **Tested** | `dataset.py` upgraded and tested for item + temporal + behavioural context |
-| **Phase 1: Recommendation** | Baseline SASRec Model | **Tested** | 2 blocks, 2 heads, $d=64$, full catalogue scoring verified |
+| **Phase 1: Recommendation** | Baseline SASRec Model | **Verified** | Validation R@10: 0.106024; Test R@10: 0.127458 (+20.6x vs Pop) |
 | **Phase 1: Recommendation** | Target Distribution Diagnostic | **Verified** | Discovered 53.26% repeat test targets in RetailRocket |
 | **Phase 1: Recommendation** | Two-Track Evaluation Protocol | **Verified** | Repeat-aware vs Novel-item evaluation implemented in `evaluate.py` |
 | **Phase 1: Recommendation** | Popularity Baseline Benchmark | **Verified** | Train-only popularity completed (Repeat R@10: 0.006187, Novel R@10: 0.002878) |
-| **Phase 1: Recommendation** | 1-Epoch SASRec Benchmark | **Verified** | Repeat R@10: 0.001445, Novel R@10: 0.000053 |
+| **Phase 1: Recommendation** | 1-Epoch SASRec Benchmark | **Verified** | Verified on full split: Repeat R@10: 0.127458, Novel R@10: 0.009986 |
 | **Phase 2: Recommendation** | Context Encoder Module | **Tested** | `context_encoder.py`: Embeds hour, weekday, weekend, event; projects to $d=64$ |
 | **Phase 3: Recommendation** | Learnable Adaptive Gating | **Tested** | `adaptive_fusion.py`: $g = \sigma(W_g [h_s ; h_c] + b_g), h_f = g \odot h_s + (1-g) \odot h_c$ |
-| **Phase 3: Recommendation** | Full Adaptive Model | **Tested** | `AdaptiveContextSASRec`: End-to-end model with scoring & 5 ablation modes |
-| **Phase 3: Recommendation** | Adaptive Training Loop | **Tested** | `train_adaptive.py`: Benchmarked at ~281 samples/sec on CPU |
-| **Phase 3: Recommendation** | Adaptive Evaluator Suite | **Tested** | `evaluate_adaptive.py`: Standalone evaluation for all ablation modes |
+| **Phase 3: Recommendation** | Full Adaptive Model | **Verified** | `AdaptiveContextSASRec`: Evaluated on full test split (Repeat R@10: 0.047776, Novel R@10: 0.004886) |
+| **Phase 3: Recommendation** | Adaptive Training Loop | **Verified** | `train_adaptive.py`: Benchmarked with vectorized loader (38.2 min/epoch, <=40m verified) |
+| **Phase 3: Recommendation** | Adaptive Evaluator Suite | **Verified** | `evaluate_adaptive.py`: Single-pass repeat-aware + novel-item + popularity baseline evaluation |
 | **Phase 4: Research Testing** | Adaptive Model Smoke Test | **Tested** | `tests/test_adaptive_fusion.py` passed all tests |
 | **Phase 5: Forecasting** | Daily Demand Aggregation | **Implemented** | `forecasting/aggregate_demand.py`: Extracts daily views, carts, txs |
 | **Phase 6: Inventory** | Stockout Risk & Safety Stock | **Tested** | `inventory/inventory_manager.py`: ROP, safety stock, replenishment logic |

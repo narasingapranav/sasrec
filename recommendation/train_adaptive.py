@@ -1,7 +1,11 @@
 import argparse
 import json
 import random
+import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 import numpy as np
 import torch
@@ -10,8 +14,6 @@ from torch.utils.data import DataLoader
 
 from recommendation.dataset import SASRecDataset
 from recommendation.adaptive_fusion import AdaptiveContextSASRec
-
-ROOT = Path(__file__).resolve().parents[1]
 SEQUENCE_FILE = ROOT / "data" / "processed" / "sequences.jsonl"
 MAPPING_FILE = ROOT / "data" / "processed" / "item_mapping.json"
 MODEL_DIR = ROOT / "models"
@@ -122,9 +124,55 @@ def main():
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     checkpoint_name = f"adaptive_sasrec_{args.fusion_mode}.pt"
 
+    print(f"Loaded {len(dataset):,} training examples. Training {args.epochs} epoch(s)...")
+    total_batches = len(loader)
+
     for epoch in range(args.epochs):
-        loss = train_epoch(model, loader, optimizer, device)
-        print(f"Epoch [{epoch + 1}/{args.epochs}] Loss: {loss:.6f}")
+        if epoch > 0 and hasattr(dataset, "resample_negatives"):
+            dataset.resample_negatives()
+
+        model.train()
+        total_loss = 0.0
+        total_samples = 0
+
+        for b_idx, batch in enumerate(loader, 1):
+            item_seq = batch["item_seq"].to(device)
+            hour_seq = batch["hour_seq"].to(device)
+            weekday_seq = batch["weekday_seq"].to(device)
+            weekend_seq = batch["weekend_seq"].to(device)
+            event_seq = batch["event_seq"].to(device)
+            pos_items = batch["positive_item"].to(device)
+            neg_items = batch["negative_item"].to(device)
+
+            optimizer.zero_grad()
+
+            user_repr, _ = model(
+                item_seq=item_seq,
+                hour_seq=hour_seq,
+                weekday_seq=weekday_seq,
+                weekend_seq=weekend_seq,
+                event_seq=event_seq
+            )
+
+            pos_scores = model.calculate_scores(user_repr, pos_items)
+            neg_scores = model.calculate_scores(user_repr, neg_items)
+
+            loss = F.softplus(neg_scores - pos_scores).mean()
+            loss.backward()
+
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=5.0)
+            optimizer.step()
+
+            batch_size = item_seq.size(0)
+            total_loss += loss.item() * batch_size
+            total_samples += batch_size
+
+            if b_idx % 500 == 0 or b_idx == total_batches:
+                avg_l = total_loss / total_samples
+                print(f"  Epoch [{epoch + 1}/{args.epochs}] Step [{b_idx}/{total_batches}] - Running Loss: {avg_l:.6f}")
+
+        epoch_loss = total_loss / total_samples
+        print(f"Epoch [{epoch + 1}/{args.epochs}] Complete - Average Loss: {epoch_loss:.6f}")
 
         checkpoint = {
             "epoch": epoch + 1,
@@ -134,7 +182,7 @@ def main():
             "num_items": num_items,
             "max_seq_len": MAX_SEQ_LEN,
             "embedding_dim": EMBEDDING_DIM,
-            "loss": loss
+            "loss": epoch_loss
         }
         torch.save(checkpoint, MODEL_DIR / checkpoint_name)
         print(f"Checkpoint saved to models/{checkpoint_name}")

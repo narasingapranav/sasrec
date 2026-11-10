@@ -1,207 +1,133 @@
-
+import csv
 import json
+from collections import defaultdict
+from datetime import datetime
 from pathlib import Path
-
-import pandas as pd
-
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW_DIR = ROOT / "data" / "raw"
 PROCESSED_DIR = ROOT / "data" / "processed"
-
 EVENTS_FILE = RAW_DIR / "events.csv"
 
 MIN_USER_EVENTS = 3
-
-EVENT_WEIGHTS = {
-    "view": 1,
-    "addtocart": 2,
-    "transaction": 3,
-}
+VALID_EVENTS = {"view", "addtocart", "transaction"}
 
 
-def load_events():
-    print("Loading events dataset...")
+def run_preprocessing():
+    print("=" * 60)
+    print("STEP 1: PREPROCESSING RETAILROCKET DATASET (STDLIB ENGINE)")
+    print("=" * 60)
+    print(f"Loading raw interactions from {EVENTS_FILE}...")
 
-    df = pd.read_csv(EVENTS_FILE)
+    # First pass: collect events per user and collect unique items
+    # user_id -> list of (timestamp_ms, item_id, event, hour, day_of_week)
+    user_events = defaultdict(list)
+    unique_items = set()
+    total_raw_rows = 0
 
-    required_columns = {
-        "timestamp",
-        "visitorid",
-        "event",
-        "itemid",
-    }
+    with open(EVENTS_FILE, "r", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            total_raw_rows += 1
+            evt = row["event"].strip().lower()
+            if evt not in VALID_EVENTS:
+                continue
 
-    missing = required_columns - set(df.columns)
+            try:
+                ts_ms = int(row["timestamp"])
+                visitor_id = int(row["visitorid"])
+                item_id = int(row["itemid"])
+            except ValueError:
+                continue
 
-    if missing:
-        raise ValueError(f"Missing required columns: {missing}")
+            dt = datetime.fromtimestamp(ts_ms / 1000.0)
+            user_events[visitor_id].append((ts_ms, item_id, evt, dt.hour, dt.weekday()))
+            unique_items.add(item_id)
 
-    df["timestamp"] = pd.to_datetime(
-        df["timestamp"],
-        unit="ms",
-        errors="coerce"
-    )
+    print(f"Total raw records parsed: {total_raw_rows:,}")
+    print(f"Total unique items: {len(unique_items):,}")
+    print(f"Total unique users: {len(user_events):,}")
 
-    df = df.dropna(
-        subset=["timestamp", "visitorid", "event", "itemid"]
-    )
+    # Build contiguous item mapping (1 to N, 0 reserved for padding)
+    sorted_items = sorted(unique_items)
+    item_to_idx = {int(item): idx + 1 for idx, item in enumerate(sorted_items)}
 
-    df["event"] = df["event"].str.lower().str.strip()
-
-    df = df[df["event"].isin(EVENT_WEIGHTS)]
-
-    df["hour"] = df["timestamp"].dt.hour
-    df["day_of_week"] = df["timestamp"].dt.day_of_week
-    df["is_weekend"] = (
-        df["day_of_week"] >= 5
-    ).astype(int)
-
-    df["event_weight"] = df["event"].map(EVENT_WEIGHTS)
-
-    print(f"Loaded interactions: {len(df):,}")
-
-    return df
-
-
-def analyze_events(df):
-    print("\n========== DATASET ANALYSIS ==========")
-
-    print(f"Total interactions: {len(df):,}")
-    print(f"Unique users: {df['visitorid'].nunique():,}")
-    print(f"Unique items: {df['itemid'].nunique():,}")
-
-    print("\nEvent distribution:")
-    print(df["event"].value_counts())
-
-    user_lengths = df.groupby("visitorid").size()
-
-    print("\nUser interaction distribution:")
-    print(user_lengths.describe(percentiles=[0.25, 0.5, 0.75, 0.9, 0.95]))
-
-    print("\nUsers by interaction count:")
-    print(f"1 interaction: {(user_lengths == 1).sum():,}")
-    print(f"2 interactions: {(user_lengths == 2).sum():,}")
-    print(
-        f"3+ interactions: "
-        f"{(user_lengths >= MIN_USER_EVENTS).sum():,}"
-    )
-
-
-def create_sequences(df):
-    print("\nCreating chronological sequences...")
-
-    df = df.sort_values(
-        ["visitorid", "timestamp"],
-        kind="mergesort"
-    )
-
-    item_ids = sorted(df["itemid"].unique())
-
-    item_to_idx = {
-        int(item_id): idx + 1
-        for idx, item_id in enumerate(item_ids)
-    }
-
-    df["item_idx"] = df["itemid"].map(item_to_idx)
-
-    grouped = df.groupby("visitorid", sort=False)
-
+    # Filter users with >= MIN_USER_EVENTS and build chronological sequences
     records = []
+    print(f"\nFiltering users with at least {MIN_USER_EVENTS} interactions and generating chronological sequences...")
 
-    for visitor_id, group in grouped:
-        if len(group) < MIN_USER_EVENTS:
+    for visitor_id, events in user_events.items():
+        if len(events) < MIN_USER_EVENTS:
             continue
 
+        # Sort chronologically by timestamp
+        events.sort(key=lambda x: x[0])
+
+        items_mapped = [item_to_idx[e[1]] for e in events]
+        hours = [e[3] for e in events]
+        weekdays = [e[4] for e in events]
+        event_types = [e[2] for e in events]
+
+        # Chronological split: all except last 2 -> train, second last -> val, last -> test
+        train_items = items_mapped[:-2]
+        train_hours = hours[:-2]
+        train_weekdays = weekdays[:-2]
+        train_events = event_types[:-2]
+
+        val_item = items_mapped[-2]
+        test_item = items_mapped[-1]
+        val_event = event_types[-2]
+        test_event = event_types[-1]
+
         records.append({
-            "visitorid": int(visitor_id),
-
-            "train_items": group["item_idx"].iloc[:-2].tolist(),
-
-            "train_hours": group["hour"].iloc[:-2].tolist(),
-
-            "train_weekdays": (
-                group["day_of_week"].iloc[:-2].tolist()
-            ),
-
-            "train_events": (
-                group["event"].iloc[:-2].tolist()
-            ),
-
-            "validation_item": int(
-                group["item_idx"].iloc[-2]
-            ),
-
-            "test_item": int(
-                group["item_idx"].iloc[-1]
-            ),
-
-            "validation_event": group["event"].iloc[-2],
-
-            "test_event": group["event"].iloc[-1],
+            "visitorid": visitor_id,
+            "train_items": train_items,
+            "train_hours": train_hours,
+            "train_weekdays": train_weekdays,
+            "train_events": train_events,
+            "validation_item": val_item,
+            "test_item": test_item,
+            "validation_event": val_event,
+            "test_event": test_event
         })
 
-    print(f"Eligible users: {len(records):,}")
+    print(f"Eligible sequential users (>= {MIN_USER_EVENTS} events): {len(records):,}")
 
-    return records, item_to_idx
-
-
-def save_outputs(records, item_to_idx):
+    # Save processed outputs
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
-
-    print("\nSaving processed data...")
-
-    output_file = PROCESSED_DIR / "sequences.jsonl"
-
-    with output_file.open("w", encoding="utf-8") as file:
-        for record in records:
-            file.write(json.dumps(record) + "\n")
-
+    sequences_file = PROCESSED_DIR / "sequences.jsonl"
     mapping_file = PROCESSED_DIR / "item_mapping.json"
+    metadata_file = PROCESSED_DIR / "metadata.json"
 
-    with mapping_file.open("w", encoding="utf-8") as file:
-        json.dump(item_to_idx, file)
+    print("\nWriting sequences to data/processed/sequences.jsonl...")
+    with open(sequences_file, "w", encoding="utf-8") as f:
+        for r in records:
+            f.write(json.dumps(r) + "\n")
 
-    lengths = [
-        len(record["train_items"])
-        for record in records
-    ]
+    print("Writing item mapping to data/processed/item_mapping.json...")
+    with open(mapping_file, "w", encoding="utf-8") as f:
+        json.dump(item_to_idx, f)
 
+    train_lengths = [len(r["train_items"]) for r in records]
     metadata = {
         "total_eligible_users": len(records),
         "total_items": len(item_to_idx),
         "min_user_events": MIN_USER_EVENTS,
-        "average_train_sequence_length": (
-            sum(lengths) / len(lengths) if lengths else 0
-        ),
-        "max_train_sequence_length": (
-            max(lengths) if lengths else 0
-        ),
-        "train_interactions": sum(lengths),
+        "average_train_sequence_length": sum(train_lengths) / len(train_lengths) if train_lengths else 0,
+        "max_train_sequence_length": max(train_lengths) if train_lengths else 0,
+        "train_interactions": sum(train_lengths),
     }
 
-    metadata_file = PROCESSED_DIR / "metadata.json"
+    with open(metadata_file, "w", encoding="utf-8") as f:
+        json.dump(metadata, f, indent=4)
 
-    with metadata_file.open("w", encoding="utf-8") as file:
-        json.dump(metadata, file, indent=4)
-
-    print("\n========== PREPROCESSING COMPLETE ==========")
-    print(json.dumps(metadata, indent=4))
-
-    print(f"\nSaved: {output_file}")
-    print(f"Saved: {mapping_file}")
-    print(f"Saved: {metadata_file}")
-
-
-def main():
-    df = load_events()
-
-    analyze_events(df)
-
-    records, item_to_idx = create_sequences(df)
-
-    save_outputs(records, item_to_idx)
+    print("=" * 60)
+    print("PREPROCESSING COMPLETED SUCCESSFULLY")
+    print(f"Eligible users: {len(records):,}")
+    print(f"Total unique items indexed: {len(item_to_idx):,}")
+    print(f"Total training interactions: {sum(train_lengths):,}")
+    print("=" * 60)
 
 
 if __name__ == "__main__":
-    main()
+    run_preprocessing()

@@ -150,3 +150,4 @@ def evaluate_popularity_split(
             "hit_rate": novel_hits / novel_users if novel_users else 0.0,
         },
     }
+

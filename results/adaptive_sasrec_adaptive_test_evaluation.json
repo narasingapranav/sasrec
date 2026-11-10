@@ -1,0 +1,42 @@
+{
+  "k": 10,
+  "split": "test",
+  "fusion_mode": "adaptive",
+  "evaluation_users": 120416,
+  "model": {
+    "checkpoint": "G:\\New folder\\models\\adaptive_sasrec_adaptive.pt",
+    "repeat_aware": {
+      "users": 120416,
+      "hits": 5753,
+      "recall": 0.047776043050757375,
+      "ndcg": 0.027363586162086003,
+      "hit_rate": 0.047776043050757375
+    },
+    "novel_item": {
+      "users": 56281,
+      "hits": 275,
+      "recall": 0.00488619605195359,
+      "ndcg": 0.002337549224790871,
+      "hit_rate": 0.00488619605195359
+    }
+  },
+  "popularity_baseline": {
+    "split": "test",
+    "k": 10,
+    "ranking_size": 104040,
+    "repeat_aware": {
+      "users": 120416,
+      "hits": 745,
+      "recall": 0.006186885463725751,
+      "ndcg": 0.0034714614480473205,
+      "hit_rate": 0.006186885463725751
+    },
+    "novel_item": {
+      "users": 56281,
+      "hits": 162,
+      "recall": 0.002878413674241751,
+      "ndcg": 0.0013779202143193374,
+      "hit_rate": 0.002878413674241751
+    }
+  }
+}

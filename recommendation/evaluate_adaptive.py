@@ -1,17 +1,24 @@
 import argparse
 import json
+import sys
 from pathlib import Path
 import torch
 
-from recommendation.adaptive_fusion import AdaptiveContextSASRec
-
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from recommendation.adaptive_fusion import AdaptiveContextSASRec
+from recommendation.popularity import evaluate_popularity_split
+
 SEQUENCE_FILE = ROOT / "data" / "processed" / "sequences.jsonl"
 MAPPING_FILE = ROOT / "data" / "processed" / "item_mapping.json"
 RESULTS_DIR = ROOT / "results"
+DEFAULT_CHECKPOINT = ROOT / "models" / "adaptive_sasrec_adaptive.pt"
 
 MAX_SEQ_LEN = 50
 EMBEDDING_DIM = 64
+K = 10
+BATCH_SIZE = 128
 EVENT_MAP = {"view": 1, "addtocart": 2, "transaction": 3}
 
 
@@ -43,151 +50,198 @@ def update_metric_totals(top_items, targets, hits, ndcg_sum):
     return hits, ndcg_sum
 
 
-def evaluate_adaptive_model(model, records, split="test", k=10, batch_size=128, device=torch.device("cpu")):
-    model.eval()
-    repeat_records = []
-    novel_records = []
-
-    for r in records:
-        if len(r["train_items"]) < 2:
-            continue
-        if split == "validation":
-            history_items = r["train_items"]
-            history_hours = r["train_hours"]
-            history_weekdays = r["train_weekdays"]
-            history_events = r["train_events"]
-            target_item = r["validation_item"]
-        else:
-            history_items = r["train_items"] + [r["validation_item"]]
-            history_hours = r["train_hours"] + [r["train_hours"][-1]]
-            history_weekdays = r["train_weekdays"] + [r["train_weekdays"][-1]]
-            val_event = r.get("validation_event", "view")
-            history_events = r["train_events"] + [val_event]
-            target_item = r["test_item"]
-
-        record_tuple = (history_items, history_hours, history_weekdays, history_events, target_item)
-        repeat_records.append(record_tuple)
-
-        # Novel item check
-        history_set = set(history_items)
-        if target_item not in history_set:
-            novel_records.append(record_tuple)
-
-    print(f"\nEvaluating split='{split}' with k={k}")
-    print(f"Repeat-aware candidates: {len(repeat_records):,}")
-    print(f"Novel-item candidates: {len(novel_records):,}")
-
-    def run_eval(records_list, mask_history=False):
-        hits = 0
-        ndcg_sum = 0.0
-        total = len(records_list)
-
-        for i in range(0, total, batch_size):
-            batch = records_list[i : i + batch_size]
-            b_item_seq, b_hour_seq, b_wkday_seq, b_wkend_seq, b_evt_seq = [], [], [], [], []
-            targets = []
-
-            for items, hours, weekdays, events, target in batch:
-                seq_i, seq_h, seq_w, seq_wk, seq_e = prepare_sequences(
-                    items[-MAX_SEQ_LEN:], hours[-MAX_SEQ_LEN:], weekdays[-MAX_SEQ_LEN:], events[-MAX_SEQ_LEN:]
-                )
-                b_item_seq.append(seq_i)
-                b_hour_seq.append(seq_h)
-                b_wkday_seq.append(seq_w)
-                b_wkend_seq.append(seq_wk)
-                b_evt_seq.append(seq_e)
-                targets.append(target)
-
-            t_item = torch.tensor(b_item_seq, dtype=torch.long, device=device)
-            t_hour = torch.tensor(b_hour_seq, dtype=torch.long, device=device)
-            t_wkday = torch.tensor(b_wkday_seq, dtype=torch.long, device=device)
-            t_wkend = torch.tensor(b_wkend_seq, dtype=torch.long, device=device)
-            t_evt = torch.tensor(b_evt_seq, dtype=torch.long, device=device)
-
-            with torch.no_grad():
-                user_repr, _ = model(t_item, t_hour, t_wkday, t_wkend, t_evt)
-                scores = model.calculate_scores(user_repr)
-
-                if mask_history:
-                    for row_idx, (items, _, _, _, _) in enumerate(batch):
-                        for seen in set(items):
-                            if 1 <= seen <= scores.size(1):
-                                scores[row_idx, seen - 1] = float("-inf")
-
-                top_scores, top_indices = torch.topk(scores, k, dim=-1)
-                # 0-indexed to 1-indexed item IDs
-                top_items = top_indices + 1
-                hits, ndcg_sum = update_metric_totals(top_items, targets, hits, ndcg_sum)
-
-        return {
-            "users": total,
-            "hits": hits,
-            "recall": hits / total if total else 0.0,
-            "ndcg": ndcg_sum / total if total else 0.0,
-            "hit_rate": hits / total if total else 0.0,
-        }
-
-    print("Running repeat-aware evaluation...")
-    repeat_res = run_eval(repeat_records, mask_history=False)
-    print(f"Repeat-aware Recall@{k}: {repeat_res['recall']:.6f}, NDCG@{k}: {repeat_res['ndcg']:.6f}, Hits: {repeat_res['hits']}")
-
-    print("Running novel-item evaluation...")
-    novel_res = run_eval(novel_records, mask_history=True)
-    print(f"Novel-item Recall@{k}: {novel_res['recall']:.6f}, NDCG@{k}: {novel_res['ndcg']:.6f}, Hits: {novel_res['hits']}")
-
-    return {"repeat_aware": repeat_res, "novel_item": novel_res}
-
-
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--checkpoint", type=str, required=True)
-    parser.add_argument("--split", type=str, default="test", choices=["validation", "test"])
+    parser = argparse.ArgumentParser(description="Evaluate Adaptive Context Fusion SASRec")
+    parser.add_argument("--checkpoint", type=str, default=str(DEFAULT_CHECKPOINT))
+    parser.add_argument("--split", choices=("validation", "test"), default="test")
     parser.add_argument("--k", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=128)
-    parser.add_argument("--fusion-mode", type=str, default="adaptive")
+    parser.add_argument("--fusion-mode", type=str, default="adaptive",
+                        choices=["adaptive", "sequential_only", "context_only", "fixed", "concat"])
     args = parser.parse_args()
 
-    records, num_items = load_data()
+    k = args.k
+    batch_size = args.batch_size
     device = torch.device("cpu")
     torch.set_num_threads(8)
-
-    model = AdaptiveContextSASRec(
-        num_items=num_items,
-        max_seq_len=MAX_SEQ_LEN,
-        embedding_dim=EMBEDDING_DIM,
-        fusion_mode=args.fusion_mode
-    ).to(device)
 
     checkpoint_path = Path(args.checkpoint)
     if not checkpoint_path.is_absolute():
         checkpoint_path = ROOT / checkpoint_path
 
-    ckpt = torch.load(checkpoint_path, map_location=device, weights_only=False)
-    if "model_state_dict" in ckpt:
-        model.load_state_dict(ckpt["model_state_dict"])
+    if not checkpoint_path.exists():
+        raise FileNotFoundError(f"Checkpoint not found at: {checkpoint_path}")
+
+    records, num_items = load_data()
+
+    print(f"Loading checkpoint from: {checkpoint_path}")
+    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
+
+    fusion_mode = checkpoint.get("fusion_mode", args.fusion_mode)
+    model = AdaptiveContextSASRec(
+        num_items=num_items,
+        max_seq_len=MAX_SEQ_LEN,
+        embedding_dim=EMBEDDING_DIM,
+        fusion_mode=fusion_mode
+    ).to(device)
+
+    if "model_state_dict" in checkpoint:
+        model.load_state_dict(checkpoint["model_state_dict"])
     else:
-        model.load_state_dict(ckpt)
+        model.load_state_dict(checkpoint)
+    model.eval()
 
-    print(f"Loaded checkpoint from {checkpoint_path}")
-    results = evaluate_adaptive_model(
-        model, records, split=args.split, k=args.k, batch_size=args.batch_size, device=device
-    )
+    target_field = "validation_item" if args.split == "validation" else "test_item"
+    eligible_records = [r for r in records if len(r["train_items"]) >= 2]
+    total_users = len(eligible_records)
 
-    out_file = RESULTS_DIR / f"adaptive_sasrec_{args.fusion_mode}_{args.split}_evaluation.json"
+    print(f"Evaluation users: {total_users:,}")
+    print(f"Fusion mode: {fusion_mode} | Split: {args.split} | Top-K: {k}")
+
+    repeat_hits = 0
+    repeat_ndcg = 0.0
+    novel_hits = 0
+    novel_ndcg = 0.0
+    evaluated_users = 0
+    novel_users = 0
+    repeated_count = 0
+
+    with torch.no_grad():
+        for start in range(0, total_users, batch_size):
+            batch_records = eligible_records[start : start + batch_size]
+
+            b_item, b_hour, b_wkday, b_wkend, b_evt = [], [], [], [], []
+            histories = []
+            targets = []
+
+            for r in batch_records:
+                if args.split == "validation":
+                    h_items = list(r["train_items"])
+                    h_hours = list(r.get("train_hours", [0] * len(h_items)))
+                    h_weekdays = list(r.get("train_weekdays", [0] * len(h_items)))
+                    h_events = list(r.get("train_events", ["view"] * len(h_items)))
+                    target = r["validation_item"]
+                else:
+                    h_items = list(r["train_items"]) + [r["validation_item"]]
+                    last_h = r.get("train_hours", [0])[-1]
+                    last_w = r.get("train_weekdays", [0])[-1]
+                    h_hours = list(r.get("train_hours", [0] * len(r["train_items"]))) + [r.get("validation_hour", last_h)]
+                    h_weekdays = list(r.get("train_weekdays", [0] * len(r["train_items"]))) + [r.get("validation_weekday", last_w)]
+                    val_evt = r.get("validation_event", "view")
+                    h_events = list(r.get("train_events", ["view"] * len(r["train_items"]))) + [val_evt]
+                    target = r["test_item"]
+
+                s_i, s_h, s_w, s_wk, s_e = prepare_sequences(
+                    h_items[-MAX_SEQ_LEN:],
+                    h_hours[-MAX_SEQ_LEN:],
+                    h_weekdays[-MAX_SEQ_LEN:],
+                    h_events[-MAX_SEQ_LEN:]
+                )
+                b_item.append(s_i)
+                b_hour.append(s_h)
+                b_wkday.append(s_w)
+                b_wkend.append(s_wk)
+                b_evt.append(s_e)
+                histories.append(set(h_items))
+                targets.append(target)
+
+            t_item = torch.tensor(b_item, dtype=torch.long, device=device)
+            t_hour = torch.tensor(b_hour, dtype=torch.long, device=device)
+            t_wkday = torch.tensor(b_wkday, dtype=torch.long, device=device)
+            t_wkend = torch.tensor(b_wkend, dtype=torch.long, device=device)
+            t_evt = torch.tensor(b_evt, dtype=torch.long, device=device)
+
+            user_repr, _ = model(t_item, t_hour, t_wkday, t_wkend, t_evt)
+            scores = model.calculate_scores(user_repr)
+
+            # Repeat-aware evaluation
+            all_top = torch.topk(scores, k=k, dim=1).indices + 1
+            repeat_hits, repeat_ndcg = update_metric_totals(
+                all_top.cpu(), targets, repeat_hits, repeat_ndcg
+            )
+            evaluated_users += len(targets)
+
+            # Novel-item evaluation
+            novel_batch_indices = [
+                i for i, target in enumerate(targets)
+                if target not in histories[i]
+            ]
+            if novel_batch_indices:
+                novel_scores = scores.clone()
+                for i in novel_batch_indices:
+                    for item in histories[i]:
+                        if 1 <= item <= scores.size(1):
+                            novel_scores[i, item - 1] = float("-inf")
+
+                batch_novel_scores = novel_scores[novel_batch_indices]
+                batch_novel_top = torch.topk(batch_novel_scores, k=k, dim=1).indices + 1
+                novel_batch_targets = [targets[i] for i in novel_batch_indices]
+
+                novel_hits, novel_ndcg = update_metric_totals(
+                    batch_novel_top.cpu(), novel_batch_targets, novel_hits, novel_ndcg
+                )
+                novel_users += len(novel_batch_indices)
+
+            repeated_count += len(batch_records) - len(novel_batch_indices)
+
+            if (start // batch_size) % 100 == 0:
+                print(f"Evaluated: {min(start + batch_size, total_users):,}/{total_users:,}")
+
+    repeat_metrics = {
+        "users": evaluated_users,
+        "hits": repeat_hits,
+        "recall": repeat_hits / evaluated_users if evaluated_users else 0.0,
+        "ndcg": repeat_ndcg / evaluated_users if evaluated_users else 0.0,
+        "hit_rate": repeat_hits / evaluated_users if evaluated_users else 0.0,
+    }
+    novel_metrics = {
+        "users": novel_users,
+        "hits": novel_hits,
+        "recall": novel_hits / novel_users if novel_users else 0.0,
+        "ndcg": novel_ndcg / novel_users if novel_users else 0.0,
+        "hit_rate": novel_hits / novel_users if novel_users else 0.0,
+    }
+
+    popularity_metrics = evaluate_popularity_split(records, k=k, split=args.split)
+
+    print(f"\n========== {args.split.upper()} REPEAT-AWARE EVALUATION ==========")
+    print("Users:", repeat_metrics["users"])
+    print("Hits:", repeat_metrics["hits"])
+    print(f"Recall@{k}: {repeat_metrics['recall']:.6f}")
+    print(f"NDCG@{k}: {repeat_metrics['ndcg']:.6f}")
+    print(f"Hit Rate@{k}: {repeat_metrics['hit_rate']:.6f}")
+
+    print(f"\n========== {args.split.upper()} NOVEL-ITEM EVALUATION ==========")
+    print("Novel users:", novel_metrics["users"])
+    print("Repeated targets excluded:", repeated_count)
+    print(f"Recall@{k}: {novel_metrics['recall']:.6f}")
+    print(f"NDCG@{k}: {novel_metrics['ndcg']:.6f}")
+    print(f"Hit Rate@{k}: {novel_metrics['hit_rate']:.6f}")
+
+    print(f"\n========== {args.split.upper()} POPULARITY BASELINE ==========")
+    print("Training-ranked items:", popularity_metrics["ranking_size"])
+    print(f"Repeat-aware Recall@{k}: {popularity_metrics['repeat_aware']['recall']:.6f}")
+    print(f"Novel-item Recall@{k}: {popularity_metrics['novel_item']['recall']:.6f}")
+
+    results = {
+        "k": k,
+        "split": args.split,
+        "fusion_mode": fusion_mode,
+        "evaluation_users": total_users,
+        "model": {
+            "checkpoint": str(checkpoint_path),
+            "repeat_aware": repeat_metrics,
+            "novel_item": novel_metrics,
+        },
+        "popularity_baseline": popularity_metrics,
+    }
+
+    out_file = RESULTS_DIR / f"adaptive_sasrec_{fusion_mode}_{args.split}_evaluation.json"
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     with open(out_file, "w", encoding="utf-8") as f:
-        json.dump(
-            {
-                "k": args.k,
-                "split": args.split,
-                "fusion_mode": args.fusion_mode,
-                "checkpoint": str(checkpoint_path),
-                "results": results
-            },
-            f,
-            indent=2
-        )
-    print(f"Saved evaluation results to {out_file}")
+        json.dump(results, f, indent=2)
+    print(f"\nSaved results: {out_file}")
+    print("Evaluation completed.")
 
 
 if __name__ == "__main__":
