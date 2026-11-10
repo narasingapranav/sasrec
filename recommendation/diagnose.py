@@ -10,16 +10,16 @@ def main():
     with FILE.open(encoding="utf-8") as file:
         records = [json.loads(line) for line in file]
 
-    from recommendation.evaluate import (
+    from recommendation.popularity import (
         build_popularity_ranking,
-        evaluate_popularity,
+        evaluate_popularity_split,
     )
 
     ranking = build_popularity_ranking(records)
-    metrics = evaluate_popularity(
+    metrics = evaluate_popularity_split(
         records,
         k=10,
-        target_field="test_item"
+        split="test"
     )
 
     print("\n========== Popularity Baseline Diagnostic ==========")

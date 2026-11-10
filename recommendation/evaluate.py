@@ -7,6 +7,11 @@ from pathlib import Path
 import torch
 
 from recommendation.sasrec import SASRec
+from recommendation.popularity import (
+    build_popularity_ranking,
+    popularity_recommendations,
+    evaluate_popularity_split,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -74,96 +79,9 @@ def update_metric_totals(top_items, targets, hits, ndcg_sum):
     return hits, ndcg_sum
 
 
-def build_popularity_ranking(records):
-    """Rank items using training interactions only."""
-    popularity = Counter()
-    for record in records:
-        if len(record["train_items"]) >= 2:
-            popularity.update(record["train_items"])
-    return [item for item, _ in popularity.most_common()]
-
-
-def popularity_recommendations(ranking, history, k, exclude_history):
-    """Return up to k popularity-ranked items, backfilling after filtering."""
-    if not exclude_history:
-        return ranking[:k]
-
-    recommendations = []
-    for item in ranking:
-        if item in history:
-            continue
-        recommendations.append(item)
-        if len(recommendations) == k:
-            break
-    return recommendations
-
-
 def evaluate_popularity(records, k, target_field):
-    ranking = build_popularity_ranking(records)
-    repeat_hits = 0
-    repeat_ndcg = 0.0
-    novel_hits = 0
-    novel_ndcg = 0.0
-    repeat_users = 0
-    novel_users = 0
-
-    for record in records:
-        if len(record["train_items"]) < 2:
-            continue
-
-        history_items = list(record["train_items"])
-        if target_field == "test_item":
-            history_items.append(record["validation_item"])
-
-        history = set(history_items)
-        target = record[target_field]
-
-        top_items = popularity_recommendations(
-            ranking,
-            history,
-            k,
-            exclude_history=False
-        )
-        repeat_hits, repeat_ndcg = update_metric_totals(
-            [torch.tensor(top_items)],
-            [target],
-            repeat_hits,
-            repeat_ndcg
-        )
-        repeat_users += 1
-
-        if target not in history:
-            top_items = popularity_recommendations(
-                ranking,
-                history,
-                k,
-                exclude_history=True
-            )
-            novel_hits, novel_ndcg = update_metric_totals(
-                [torch.tensor(top_items)],
-                [target],
-                novel_hits,
-                novel_ndcg
-            )
-            novel_users += 1
-
-    return {
-        "repeat_aware": {
-            "users": repeat_users,
-            "hits": repeat_hits,
-            "recall": repeat_hits / repeat_users if repeat_users else 0.0,
-            "ndcg": repeat_ndcg / repeat_users if repeat_users else 0.0,
-            "hit_rate": repeat_hits / repeat_users if repeat_users else 0.0,
-        },
-        "novel_item": {
-            "users": novel_users,
-            "hits": novel_hits,
-            "recall": novel_hits / novel_users if novel_users else 0.0,
-            "ndcg": novel_ndcg / novel_users if novel_users else 0.0,
-            "hit_rate": novel_hits / novel_users if novel_users else 0.0,
-        },
-        "ranking_size": len(ranking),
-    }
+    split = "validation" if target_field == "validation_item" else "test"
+    return evaluate_popularity_split(records, k=k, split=split)
 
 
 def main():
