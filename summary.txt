@@ -949,3 +949,32 @@ Interpretation:
 - When evaluating with proper causal masking and unmasked historical predictions on
   repeat interactions, SASRec strongly beats the popularity baseline across both
   tasks on validation data.
+
+
+25. TEST RESULTS — SASREC BASELINE VS. POPULARITY (10 NOVEMBER 2026)
+====================================================================
+
+Execution: `recommendation/evaluate.py --split test`
+Model checkpoint: `models/sasrec_baseline.pt` (full catalogue 235,061 items)
+Saved JSON: `results/sasrec_baseline_test_evaluation.json`
+
+Results across 120,416 holdout test users:
+
+1. Repeat-Aware Task (120,416 users):
+   - SASRec Recall@10: 0.127458 (15,348 hits)
+   - SASRec NDCG@10:   0.080505
+   - Popularity Recall@10: 0.006187 (745 hits)
+   - Popularity NDCG@10:   0.003471
+   - Performance Gain: SASRec outperforms Popularity by +20.60x on Recall@10.
+
+2. Novel-Item Task (56,281 users with unobserved target, dynamic backfill):
+   - SASRec Recall@10: 0.009986 (562 hits)
+   - SASRec NDCG@10:   0.005195
+   - Popularity Recall@10: 0.002878 (162 hits)
+   - Popularity NDCG@10:   0.001378
+   - Performance Gain: SASRec outperforms Popularity by +3.47x on Novel Recall@10.
+
+Milestone Conclusion:
+- Milestone 1 is completely fulfilled. The SASRec baseline is verified, reliable,
+  and significantly outperforms the non-personalized train-only popularity benchmark
+  across both evaluation tasks on both validation and holdout test splits.

@@ -1,38 +1,41 @@
 {
   "k": 10,
+  "split": "test",
   "evaluation_users": 120416,
   "model": {
-    "checkpoint": "D:\\coding\\projects\\recomendation\\adaptive-ecommerce-system\\models\\sasrec_baseline.pt",
+    "checkpoint": "G:\\New folder\\models\\sasrec_baseline.pt",
     "repeat_aware": {
       "users": 120416,
-      "hits": 174,
-      "recall": 0.0014449906989104438,
-      "ndcg": 0.000938864175506874,
-      "hit_rate": 0.0014449906989104438
+      "hits": 15348,
+      "recall": 0.12745814509699707,
+      "ndcg": 0.08050486293420532,
+      "hit_rate": 0.12745814509699707
     },
     "novel_item": {
       "users": 56281,
-      "hits": 3,
-      "recall": 5.33039569304028e-05,
-      "ndcg": 1.9368789216687616e-05,
-      "hit_rate": 5.33039569304028e-05
+      "hits": 562,
+      "recall": 0.009985607931628792,
+      "ndcg": 0.005194623740529509,
+      "hit_rate": 0.009985607931628792
     }
   },
   "popularity_baseline": {
+    "split": "test",
+    "k": 10,
+    "ranking_size": 104040,
     "repeat_aware": {
       "users": 120416,
       "hits": 745,
       "recall": 0.006186885463725751,
-      "ndcg": 0.003471461444759211,
+      "ndcg": 0.0034714614480473205,
       "hit_rate": 0.006186885463725751
     },
     "novel_item": {
       "users": 56281,
       "hits": 162,
       "recall": 0.002878413674241751,
-      "ndcg": 0.0013779202186826863,
+      "ndcg": 0.0013779202143193374,
       "hit_rate": 0.002878413674241751
-    },
-    "ranking_size": 104040
+    }
   }
 }
