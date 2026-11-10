@@ -920,3 +920,32 @@ Results summary:
    - Repeat-aware: Recall@10 = 0.006187, NDCG@10 = 0.003471, Hits = 745 / 120,416
    - Novel-item (56,281 novel users, dynamic candidate backfill):
      Recall@10 = 0.002878, NDCG@10 = 0.001378, Hits = 162 / 56,281
+
+
+24. VALIDATION RESULTS — SASREC BASELINE VS. POPULARITY (10 NOVEMBER 2026)
+==========================================================================
+
+Execution: `recommendation/evaluate.py --split validation`
+Model checkpoint: `models/sasrec_baseline.pt` (full catalogue 235,061 items)
+Saved JSON: `results/sasrec_baseline_validation_evaluation.json`
+
+Results across 120,416 validation users:
+
+1. Repeat-Aware Task (120,416 users):
+   - SASRec Recall@10: 0.106024 (12,767 hits)
+   - SASRec NDCG@10:   0.066688
+   - Popularity Recall@10: 0.006561 (790 hits)
+   - Popularity NDCG@10:   0.003554
+   - Performance Gain: SASRec outperforms Popularity by +16.15x on Recall@10.
+
+2. Novel-Item Task (59,472 users with unobserved target, dynamic backfill):
+   - SASRec Recall@10: 0.009265 (551 hits)
+   - SASRec NDCG@10:   0.004734
+   - Popularity Recall@10: 0.003497 (208 hits)
+   - Popularity NDCG@10:   0.001617
+   - Performance Gain: SASRec outperforms Popularity by +2.65x on Novel Recall@10.
+
+Interpretation:
+- When evaluating with proper causal masking and unmasked historical predictions on
+  repeat interactions, SASRec strongly beats the popularity baseline across both
+  tasks on validation data.
