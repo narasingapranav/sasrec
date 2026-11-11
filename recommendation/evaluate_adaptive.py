@@ -2,6 +2,8 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Dict, List, Optional, Tuple, Union
+
 import torch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,62 +52,21 @@ def update_metric_totals(top_items, targets, hits, ndcg_sum):
     return hits, ndcg_sum
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Evaluate Adaptive Context Fusion SASRec")
-    parser.add_argument("--checkpoint", type=str, default=str(DEFAULT_CHECKPOINT))
-    parser.add_argument("--split", choices=("validation", "test"), default="test")
-    parser.add_argument("--k", type=int, default=10)
-    parser.add_argument("--batch-size", type=int, default=128)
-    parser.add_argument("--variant", "--fusion-mode", dest="variant", type=str, default="adaptive",
-                        choices=["popularity", "sequential_only", "context_only", "fixed", "concat", "adaptive"])
-    args = parser.parse_args()
-
-    k = args.k
-    batch_size = args.batch_size
-    device = torch.device("cpu")
-    torch.set_num_threads(8)
-
-    checkpoint_path = Path(args.checkpoint)
-    if not checkpoint_path.is_absolute():
-        checkpoint_path = ROOT / checkpoint_path
-
-    records, num_items = load_data()
-
-    variant = args.variant
-    if checkpoint_path.exists() and variant != "popularity":
-        print(f"Loading checkpoint from: {checkpoint_path}")
-        checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
-        variant = checkpoint.get("variant", checkpoint.get("fusion_mode", args.variant))
-    else:
-        checkpoint = None
-
-    model = AdaptiveContextSASRec(
-        num_items=num_items,
-        max_seq_len=MAX_SEQ_LEN,
-        embedding_dim=EMBEDDING_DIM,
-        variant=variant
-    ).to(device)
-
-    if variant == "popularity":
-        print("Initializing popularity scores from training interactions...")
-        model.load_training_popularity(SEQUENCE_FILE)
-    elif checkpoint is not None:
-        if "model_state_dict" in checkpoint:
-            model.load_state_dict(checkpoint["model_state_dict"])
-        else:
-            model.load_state_dict(checkpoint)
-    else:
-        if not checkpoint_path.exists():
-            raise FileNotFoundError(f"Checkpoint not found at: {checkpoint_path}")
-
+def evaluate_records(
+    model: torch.nn.Module,
+    records: List[Dict],
+    split: str = "validation",
+    k: int = 10,
+    batch_size: int = 128,
+    device: torch.device = torch.device("cpu"),
+    progress: bool = True
+) -> Dict[str, Union[Dict, int, str]]:
+    """Evaluate recommendation model on repeat-aware and novel-item tasks."""
     model.eval()
 
-    target_field = "validation_item" if args.split == "validation" else "test_item"
-    eligible_records = [r for r in records if len(r["train_items"]) >= 2]
+    target_field = "validation_item" if split == "validation" else "test_item"
+    eligible_records = [r for r in records if len(r.get("train_items", [])) >= 2]
     total_users = len(eligible_records)
-
-    print(f"Evaluation users: {total_users:,}")
-    print(f"Variant: {variant} | Split: {args.split} | Top-K: {k}")
 
     repeat_hits = 0
     repeat_ndcg = 0.0
@@ -124,7 +85,7 @@ def main():
             targets = []
 
             for r in batch_records:
-                if args.split == "validation":
+                if split == "validation":
                     h_items = list(r["train_items"])
                     h_hours = list(r.get("train_hours", [0] * len(h_items)))
                     h_weekdays = list(r.get("train_weekdays", [0] * len(h_items)))
@@ -193,7 +154,7 @@ def main():
 
             repeated_count += len(batch_records) - len(novel_batch_indices)
 
-            if (start // batch_size) % 100 == 0:
+            if progress and (start // batch_size) % 100 == 0:
                 print(f"Evaluated: {min(start + batch_size, total_users):,}/{total_users:,}")
 
     repeat_metrics = {
@@ -210,8 +171,81 @@ def main():
         "ndcg": novel_ndcg / novel_users if novel_users else 0.0,
         "hit_rate": novel_hits / novel_users if novel_users else 0.0,
     }
+    popularity_metrics = evaluate_popularity_split(records, k=k, split=split)
 
-    popularity_metrics = evaluate_popularity_split(records, k=k, split=args.split)
+    return {
+        "k": k,
+        "split": split,
+        "evaluation_users": total_users,
+        "repeat_aware": repeat_metrics,
+        "novel_item": novel_metrics,
+        "popularity_baseline": popularity_metrics
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Evaluate Adaptive Context Fusion SASRec")
+    parser.add_argument("--checkpoint", type=str, default=str(DEFAULT_CHECKPOINT))
+    parser.add_argument("--split", choices=("validation", "test"), default="test")
+    parser.add_argument("--k", type=int, default=10)
+    parser.add_argument("--batch-size", type=int, default=128)
+    parser.add_argument("--variant", "--fusion-mode", dest="variant", type=str, default="adaptive",
+                        choices=["popularity", "sequential_only", "context_only", "fixed", "concat", "adaptive"])
+    args = parser.parse_args()
+
+    k = args.k
+    batch_size = args.batch_size
+    device = torch.device("cpu")
+    torch.set_num_threads(8)
+
+    checkpoint_path = Path(args.checkpoint)
+    if not checkpoint_path.is_absolute():
+        checkpoint_path = ROOT / checkpoint_path
+
+    records, num_items = load_data()
+
+    variant = args.variant
+    checkpoint = None
+    if checkpoint_path.exists() and variant != "popularity":
+        print(f"Loading checkpoint from: {checkpoint_path}")
+        checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
+        variant = checkpoint.get("variant", checkpoint.get("fusion_mode", args.variant))
+
+    model = AdaptiveContextSASRec(
+        num_items=num_items,
+        max_seq_len=MAX_SEQ_LEN,
+        embedding_dim=EMBEDDING_DIM,
+        variant=variant
+    ).to(device)
+
+    if variant == "popularity":
+        print("Initializing popularity scores from training interactions...")
+        model.load_training_popularity(SEQUENCE_FILE)
+    elif checkpoint is not None:
+        if "model_state_dict" in checkpoint:
+            model.load_state_dict(checkpoint["model_state_dict"])
+        else:
+            model.load_state_dict(checkpoint)
+    else:
+        if not checkpoint_path.exists():
+            raise FileNotFoundError(f"Checkpoint not found at: {checkpoint_path}")
+
+    print(f"Evaluation users: {len(records):,}")
+    print(f"Variant: {variant} | Split: {args.split} | Top-K: {k}")
+
+    res = evaluate_records(
+        model=model,
+        records=records,
+        split=args.split,
+        k=k,
+        batch_size=batch_size,
+        device=device,
+        progress=True
+    )
+
+    repeat_metrics = res["repeat_aware"]
+    novel_metrics = res["novel_item"]
+    popularity_metrics = res["popularity_baseline"]
 
     print(f"\n========== {args.split.upper()} REPEAT-AWARE EVALUATION ==========")
     print("Users:", repeat_metrics["users"])
@@ -222,7 +256,6 @@ def main():
 
     print(f"\n========== {args.split.upper()} NOVEL-ITEM EVALUATION ==========")
     print("Novel users:", novel_metrics["users"])
-    print("Repeated targets excluded:", repeated_count)
     print(f"Recall@{k}: {novel_metrics['recall']:.6f}")
     print(f"NDCG@{k}: {novel_metrics['ndcg']:.6f}")
     print(f"Hit Rate@{k}: {novel_metrics['hit_rate']:.6f}")
@@ -237,7 +270,7 @@ def main():
         "split": args.split,
         "variant": variant,
         "fusion_mode": variant,
-        "evaluation_users": total_users,
+        "evaluation_users": res["evaluation_users"],
         "model": {
             "checkpoint": str(checkpoint_path) if checkpoint is not None else "non_parametric_popularity",
             "repeat_aware": repeat_metrics,

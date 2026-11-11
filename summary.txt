@@ -1101,3 +1101,25 @@ Explicit CLI Flags & Verification:
 - Unit test suite (`tests/test_adaptive_fusion.py`):
   - Added test coverage for all 6 variants.
   - All tests passed 100% on 235,061 items.
+
+
+29. ABLATION GRID EXPERIMENT SUITE IMPLEMENTATION (11 NOVEMBER 2026)
+===================================================================
+
+Script created: `experiments/run_grid.py`
+Helper enhancements: `recommendation/evaluate_adaptive.py` (exposed reusable `evaluate_records`)
+
+Capabilities & Specifications:
+1. Grid Parameters:
+   - Variants: 'sequential_only', 'context_only', 'fixed', 'concat', 'adaptive' (and 'popularity')
+   - Seeds: 3 fixed seeds [42, 43, 44]
+   - CPU-optimized Hyperparameters: batch_size=32, lr=0.0005, num_threads=8
+   - Split: validation split (with support for holdout test split via `--eval-split`)
+2. Checkpoint Serialization:
+   - Intermediate checkpoints saved to `models/adaptive_sasrec_{variant}_seed{seed}.pt`.
+3. Automated Evaluation & Aggregation:
+   - Evaluates repeat-aware Recall@10, NDCG@10 and novel-item Recall@10, NDCG@10 on validation split.
+   - Computes empirical mean and standard deviation across seeds for every ablation configuration.
+   - Automatically exports detailed results to `results/ablation_grid_results.json` and a formatted summary table to `results/ablation_grid_summary.md`.
+4. Verification:
+   - End-to-end quick-test verified: training loop, checkpoint serialization, validation evaluation, metric aggregation, and markdown summary generation all executed with exit code 0.
