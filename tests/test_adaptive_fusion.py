@@ -137,12 +137,13 @@ def test_end_to_end_adaptive_model():
 
 def test_ablation_modes():
     print("\nTesting ablation modes...")
-    for mode in ["sequential_only", "context_only", "fixed", "concat"]:
+    modes = ["popularity", "sequential_only", "context_only", "fixed", "concat", "adaptive"]
+    for mode in modes:
         model = AdaptiveContextSASRec(
             num_items=NUM_ITEMS,
             max_seq_len=MAX_SEQ_LEN,
             embedding_dim=EMBEDDING_DIM,
-            fusion_mode=mode
+            variant=mode
         )
         item_seq = torch.randint(0, 1000, (2, MAX_SEQ_LEN))
         hour_seq = torch.randint(0, 25, (2, MAX_SEQ_LEN))
@@ -152,7 +153,9 @@ def test_ablation_modes():
 
         h, aux = model(item_seq, hour_seq, weekday_seq, weekend_seq, event_seq)
         assert h.shape == (2, EMBEDDING_DIM), f"Ablation mode {mode} failed with shape {h.shape}"
-        print(f"  - Mode '{mode}': PASSED")
+        scores = model.calculate_scores(h)
+        assert scores.shape == (2, NUM_ITEMS), f"Ablation mode {mode} scoring failed with shape {scores.shape}"
+        print(f"  - Mode '{mode}': PASSED (repr: {list(h.shape)}, scores: {list(scores.shape)})")
 
 
 def main():

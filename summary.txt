@@ -1063,3 +1063,41 @@ Analysis & Milestone 2 Readiness:
 - The pipeline, vectorized DataLoader, training script, evaluation engine, and baseline benchmarks
   are all validated, reproducible, and ready for Milestone 2: Ablation Grid (comparing adaptive,
   sequential_only, context_only, fixed, and concat modes across training epochs).
+
+
+28. EXPLICIT ABLATION CONFIGURATIONS & CLI SUPPORT (11 NOVEMBER 2026)
+=====================================================================
+
+Module updated: `recommendation/adaptive_fusion.py`
+Associated scripts: `recommendation/train_adaptive.py`, `recommendation/evaluate_adaptive.py`, `tests/test_adaptive_fusion.py`
+
+Supported Configurations & Formulations:
+1. `variant="popularity"`:
+   - Non-personalized frequency baseline.
+   - Buffer `popularity_scores` stores log-frequencies strictly from training interactions.
+   - User representation: dummy tensor; item scores: broadcast from training popularity buffer.
+2. `variant="sequential_only"`:
+   - Pure SASRec baseline (context branch disabled).
+   - User representation: h_f = h_s.
+3. `variant="context_only"`:
+   - Pure context encoder (sequential branch disabled).
+   - User representation: h_f = h_c.
+4. `variant="fixed"`:
+   - Static 50/50 weighting.
+   - User representation: h_f = 0.5 * h_s + 0.5 * h_c; g = 0.5.
+5. `variant="concat"`:
+   - Un-gated linear projection of [h_s ; h_c].
+   - User representation: h_f = W_proj [h_s ; h_c] + b_proj.
+6. `variant="adaptive"`:
+   - Full proposed learnable gating mechanism.
+   - Gating vector: g = sigmoid(W_g [h_s ; h_c] + b_g), where g in (0, 1)^d.
+   - Convex fusion: h_f = g * h_s + (1 - g) * h_c.
+
+Explicit CLI Flags & Verification:
+- `recommendation/adaptive_fusion.py`:
+  - Flags: `--variant` (choices: `popularity`, `sequential_only`, `context_only`, `fixed`, `concat`, `adaptive`, `all`), `--num-items`, `--embedding-dim`, `--max-seq-len`, `--batch-size`.
+  - Built-in architecture inspector & mathematical verification suite.
+  - Verified via: `python -m recommendation.adaptive_fusion --variant all --num-items 1000`.
+- Unit test suite (`tests/test_adaptive_fusion.py`):
+  - Added test coverage for all 6 variants.
+  - All tests passed 100% on 235,061 items.

@@ -75,9 +75,11 @@ def main():
     parser.add_argument("--epochs", type=int, default=1)
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=0.001)
-    parser.add_argument("--fusion-mode", type=str, default="adaptive",
-                        choices=["adaptive", "sequential_only", "context_only", "fixed", "concat"])
+    parser.add_argument("--variant", "--fusion-mode", dest="variant", type=str, default="adaptive",
+                        choices=["adaptive", "sequential_only", "context_only", "fixed", "concat"],
+                        help="Ablation variant configuration")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--resume", action="store_true", help="Resume from existing checkpoint if available")
 
     args = parser.parse_args()
     set_seed(args.seed)
@@ -86,10 +88,12 @@ def main():
     torch.set_num_threads(8)
     device = torch.device("cpu")
 
+    variant = getattr(args, "variant", None) or getattr(args, "fusion_mode", "adaptive")
+
     print(f"============================================================")
     print(f" Training Adaptive Context Fusion Recommendation Model")
     print(f" Device: {device} | CPU Threads: {torch.get_num_threads()}")
-    print(f" Fusion Mode: {args.fusion_mode} | Batch Size: {args.batch_size} | LR: {args.lr}")
+    print(f" Variant / Fusion Mode: {variant} | Batch Size: {args.batch_size} | LR: {args.lr}")
     print(f"============================================================")
 
     with open(MAPPING_FILE, "r", encoding="utf-8") as file:
@@ -116,19 +120,34 @@ def main():
         num_items=num_items,
         max_seq_len=MAX_SEQ_LEN,
         embedding_dim=EMBEDDING_DIM,
-        fusion_mode=args.fusion_mode
+        variant=variant
     ).to(device)
 
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
 
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
-    checkpoint_name = f"adaptive_sasrec_{args.fusion_mode}.pt"
+    checkpoint_name = f"adaptive_sasrec_{variant}.pt"
+    checkpoint_path = MODEL_DIR / checkpoint_name
+    start_epoch = 0
+
+    if args.resume and checkpoint_path.exists():
+        ckpt = torch.load(checkpoint_path, map_location=device, weights_only=False)
+        if "model_state_dict" in ckpt:
+            model.load_state_dict(ckpt["model_state_dict"])
+            if "optimizer_state_dict" in ckpt:
+                optimizer.load_state_dict(ckpt["optimizer_state_dict"])
+            start_epoch = ckpt.get("epoch", 1)
+        else:
+            model.load_state_dict(ckpt)
+            start_epoch = 1
+        print(f"Resumed from {checkpoint_path} (completed epochs: {start_epoch})")
 
     print(f"Loaded {len(dataset):,} training examples. Training {args.epochs} epoch(s)...")
     total_batches = len(loader)
 
-    for epoch in range(args.epochs):
-        if epoch > 0 and hasattr(dataset, "resample_negatives"):
+    for epoch_idx in range(args.epochs):
+        epoch = start_epoch + epoch_idx
+        if epoch_idx > 0 and hasattr(dataset, "resample_negatives"):
             dataset.resample_negatives()
 
         model.train()
@@ -169,14 +188,15 @@ def main():
 
             if b_idx % 500 == 0 or b_idx == total_batches:
                 avg_l = total_loss / total_samples
-                print(f"  Epoch [{epoch + 1}/{args.epochs}] Step [{b_idx}/{total_batches}] - Running Loss: {avg_l:.6f}")
+                print(f"  Epoch [{epoch + 1}/{start_epoch + args.epochs}] Step [{b_idx}/{total_batches}] - Running Loss: {avg_l:.6f}")
 
         epoch_loss = total_loss / total_samples
-        print(f"Epoch [{epoch + 1}/{args.epochs}] Complete - Average Loss: {epoch_loss:.6f}")
+        print(f"Epoch [{epoch + 1}/{start_epoch + args.epochs}] Complete - Average Loss: {epoch_loss:.6f}")
 
         checkpoint = {
             "epoch": epoch + 1,
-            "fusion_mode": args.fusion_mode,
+            "variant": variant,
+            "fusion_mode": variant,
             "model_state_dict": model.state_dict(),
             "optimizer_state_dict": optimizer.state_dict(),
             "num_items": num_items,

@@ -56,8 +56,8 @@ def main():
     parser.add_argument("--split", choices=("validation", "test"), default="test")
     parser.add_argument("--k", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=128)
-    parser.add_argument("--fusion-mode", type=str, default="adaptive",
-                        choices=["adaptive", "sequential_only", "context_only", "fixed", "concat"])
+    parser.add_argument("--variant", "--fusion-mode", dest="variant", type=str, default="adaptive",
+                        choices=["popularity", "sequential_only", "context_only", "fixed", "concat", "adaptive"])
     args = parser.parse_args()
 
     k = args.k
@@ -69,26 +69,35 @@ def main():
     if not checkpoint_path.is_absolute():
         checkpoint_path = ROOT / checkpoint_path
 
-    if not checkpoint_path.exists():
-        raise FileNotFoundError(f"Checkpoint not found at: {checkpoint_path}")
-
     records, num_items = load_data()
 
-    print(f"Loading checkpoint from: {checkpoint_path}")
-    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
+    variant = args.variant
+    if checkpoint_path.exists() and variant != "popularity":
+        print(f"Loading checkpoint from: {checkpoint_path}")
+        checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
+        variant = checkpoint.get("variant", checkpoint.get("fusion_mode", args.variant))
+    else:
+        checkpoint = None
 
-    fusion_mode = checkpoint.get("fusion_mode", args.fusion_mode)
     model = AdaptiveContextSASRec(
         num_items=num_items,
         max_seq_len=MAX_SEQ_LEN,
         embedding_dim=EMBEDDING_DIM,
-        fusion_mode=fusion_mode
+        variant=variant
     ).to(device)
 
-    if "model_state_dict" in checkpoint:
-        model.load_state_dict(checkpoint["model_state_dict"])
+    if variant == "popularity":
+        print("Initializing popularity scores from training interactions...")
+        model.load_training_popularity(SEQUENCE_FILE)
+    elif checkpoint is not None:
+        if "model_state_dict" in checkpoint:
+            model.load_state_dict(checkpoint["model_state_dict"])
+        else:
+            model.load_state_dict(checkpoint)
     else:
-        model.load_state_dict(checkpoint)
+        if not checkpoint_path.exists():
+            raise FileNotFoundError(f"Checkpoint not found at: {checkpoint_path}")
+
     model.eval()
 
     target_field = "validation_item" if args.split == "validation" else "test_item"
@@ -96,7 +105,7 @@ def main():
     total_users = len(eligible_records)
 
     print(f"Evaluation users: {total_users:,}")
-    print(f"Fusion mode: {fusion_mode} | Split: {args.split} | Top-K: {k}")
+    print(f"Variant: {variant} | Split: {args.split} | Top-K: {k}")
 
     repeat_hits = 0
     repeat_ndcg = 0.0
@@ -226,17 +235,18 @@ def main():
     results = {
         "k": k,
         "split": args.split,
-        "fusion_mode": fusion_mode,
+        "variant": variant,
+        "fusion_mode": variant,
         "evaluation_users": total_users,
         "model": {
-            "checkpoint": str(checkpoint_path),
+            "checkpoint": str(checkpoint_path) if checkpoint is not None else "non_parametric_popularity",
             "repeat_aware": repeat_metrics,
             "novel_item": novel_metrics,
         },
         "popularity_baseline": popularity_metrics,
     }
 
-    out_file = RESULTS_DIR / f"adaptive_sasrec_{fusion_mode}_{args.split}_evaluation.json"
+    out_file = RESULTS_DIR / f"adaptive_sasrec_{variant}_{args.split}_evaluation.json"
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     with open(out_file, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2)
