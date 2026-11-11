@@ -1123,3 +1123,22 @@ Capabilities & Specifications:
    - Automatically exports detailed results to `results/ablation_grid_results.json` and a formatted summary table to `results/ablation_grid_summary.md`.
 4. Verification:
    - End-to-end quick-test verified: training loop, checkpoint serialization, validation evaluation, metric aggregation, and markdown summary generation all executed with exit code 0.
+
+
+30. PROJECT REVIEW 1 & 2 SUBMISSION DOCUMENTATION & 25-SLIDE PPT (11 NOVEMBER 2026)
+==================================================================================
+
+Documentation generated for faculty review panel:
+1. `docs/PROJECT_REVIEW_DOCUMENTATION.md`:
+   - Title of the Paper & System Title
+   - Multi-tier System Architecture (Mermaid diagram)
+   - Modules Division (7 distinct modules MOD-01 to MOD-07)
+   - Methodology in detail (Algorithms 1, 2, 3 with pseudo-code)
+   - Diagrams: Level 0 DFD, Level 1 DFD, UML Use Case, UML Class, UML Sequence Diagrams
+   - Implementation 40% (Empirical benchmarks across 120,416 users, CPU throughput, zero data leakage)
+   - Input and Expected Output specifications (JSON schemas for Rec, Demand, Inventory, Cache)
+   - Academic References (IEEE/ACM formatted citations: SASRec, BPR, Vaswani et al.)
+
+2. `docs/PROJECT_REVIEW_PPT_25_SLIDES.md`:
+   - Comprehensive 25-slide presentation deck covering every required review point
+   - Includes Slide Titles, Bullet Points, Architecture Diagrams, Empirical Matrices, and word-for-word Speaker Notes / Defense Script for a 15–20 minute presentation.
