@@ -1,0 +1,21 @@
+{
+  "protocol": "Kang & McAuley (ICDM 2018) 1-in-100 Candidate Ranking",
+  "num_evaluated_users": 2000,
+  "random_baseline_accuracy": 10.0,
+  "sasrec_baseline": {
+    "num_evaluated_users": 2000,
+    "hit_rate_at_1": 38.0,
+    "hit_rate_at_5": 59.25,
+    "hit_rate_at_10_accuracy": 68.75,
+    "ndcg_at_10": 0.5236,
+    "hits_at_10": 1375
+  },
+  "adaptive_context_sasrec": {
+    "num_evaluated_users": 2000,
+    "hit_rate_at_1": 39.1,
+    "hit_rate_at_5": 64.7,
+    "hit_rate_at_10_accuracy": 75.85,
+    "ndcg_at_10": 0.5611,
+    "hits_at_10": 1517
+  }
+}

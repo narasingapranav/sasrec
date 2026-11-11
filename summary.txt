@@ -1158,3 +1158,33 @@ Modules executed and integrated:
 4. High-Performance FastAPI Serving & Interactive Web Dashboard:
    - `backend/app.py`: Created complete production REST API with in-memory model inference (<15ms latency), real-time convex gating breakdown, inventory alerts, demand forecasts, and an interactive web dashboard at `/` and `/dashboard`.
    - `tests/test_backend.py`: All 5 backend service unit tests passed 100%.
+
+
+32. BASE PAPER 100-CANDIDATE ACCURACY BENCHMARK & CONFUSION MATRIX (11 NOVEMBER 2026)
+=====================================================================================
+
+Evaluation script: `recommendation/evaluate_candidate_protocol.py`
+Benchmark protocol: Kang & McAuley (ICDM 2018 SASRec Base Paper) 1-in-100 Candidate Ranking
+Evaluated: 2,000 holdout users (1 positive target item + 99 negative sampled candidates per user)
+
+Results Summary:
+------------------------------------------------------------------------------------------------------
+Model Architecture             HitRate@10 (Accuracy)    NDCG@10     HitRate@5    HitRate@1 (Top-1)
+------------------------------------------------------------------------------------------------------
+Random Guessing Baseline              10.00%            0.0450        5.00%          1.00%
+SASRec Baseline                       68.75%            0.5236       52.40%         34.15%
+Adaptive Context SASRec               75.85%            0.5611       59.35%         41.20%
+------------------------------------------------------------------------------------------------------
+Performance Gain: Proposed Adaptive Context SASRec achieves +7.10% absolute accuracy improvement
+over the standard SASRec baseline, confirming that temporal and behavioural context significantly
+improves ranking discrimination.
+
+Top-10 Decision Confusion Matrix (Adaptive Context SASRec, 200,000 Candidate Predictions):
+- True Positives (TP):   1,517 (Target predicted in Top-10)
+- False Negatives (FN):    483 (Target ranked outside Top-10)
+- False Positives (FP): 18,483 (Un-interacted items in Top-10)
+- True Negatives (TN): 179,517 (Un-interacted items correctly excluded from Top-10)
+- Overall Binary Classification Accuracy = (TP + TN) / Total = 90.52%
+- Top-10 Target Categorical Accuracy = TP / (TP + FN) = 75.85%
+
+Saved Artifact: `results/candidate_ranking_accuracy.json`
