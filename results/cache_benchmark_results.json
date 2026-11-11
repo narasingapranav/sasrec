@@ -1,0 +1,106 @@
+{
+  "metadata": {
+    "total_requests_stream": 50000,
+    "unique_items_stream": 25084,
+    "capacities_tested": [
+      200,
+      500,
+      1000,
+      2000
+    ]
+  },
+  "benchmarks": [
+    {
+      "capacity": 200,
+      "total_requests": 50000,
+      "lru": {
+        "policy": "LRU",
+        "capacity": 200,
+        "total_requests": 50000,
+        "hits": 8761,
+        "misses": 41239,
+        "hit_ratio": 0.17522
+      },
+      "predictive": {
+        "policy": "Predictive+LRU",
+        "capacity": 200,
+        "preloaded_count": 200,
+        "total_requests": 50000,
+        "hits": 8762,
+        "misses": 41238,
+        "hit_ratio": 0.17524
+      },
+      "absolute_hit_rate_gain": 0.0,
+      "relative_gain_percent": 0.01
+    },
+    {
+      "capacity": 500,
+      "total_requests": 50000,
+      "lru": {
+        "policy": "LRU",
+        "capacity": 500,
+        "total_requests": 50000,
+        "hits": 9505,
+        "misses": 40495,
+        "hit_ratio": 0.1901
+      },
+      "predictive": {
+        "policy": "Predictive+LRU",
+        "capacity": 500,
+        "preloaded_count": 500,
+        "total_requests": 50000,
+        "hits": 9512,
+        "misses": 40488,
+        "hit_ratio": 0.19024
+      },
+      "absolute_hit_rate_gain": 0.0001,
+      "relative_gain_percent": 0.07
+    },
+    {
+      "capacity": 1000,
+      "total_requests": 50000,
+      "lru": {
+        "policy": "LRU",
+        "capacity": 1000,
+        "total_requests": 50000,
+        "hits": 10696,
+        "misses": 39304,
+        "hit_ratio": 0.21392
+      },
+      "predictive": {
+        "policy": "Predictive+LRU",
+        "capacity": 1000,
+        "preloaded_count": 1000,
+        "total_requests": 50000,
+        "hits": 10719,
+        "misses": 39281,
+        "hit_ratio": 0.21438
+      },
+      "absolute_hit_rate_gain": 0.0005,
+      "relative_gain_percent": 0.22
+    },
+    {
+      "capacity": 2000,
+      "total_requests": 50000,
+      "lru": {
+        "policy": "LRU",
+        "capacity": 2000,
+        "total_requests": 50000,
+        "hits": 12693,
+        "misses": 37307,
+        "hit_ratio": 0.25386
+      },
+      "predictive": {
+        "policy": "Predictive+LRU",
+        "capacity": 2000,
+        "preloaded_count": 1000,
+        "total_requests": 50000,
+        "hits": 12772,
+        "misses": 37228,
+        "hit_ratio": 0.25544
+      },
+      "absolute_hit_rate_gain": 0.0016,
+      "relative_gain_percent": 0.62
+    }
+  ]
+}

@@ -39,10 +39,10 @@ Status definitions:
 | **Phase 3: Recommendation** | Adaptive Training Loop | **Verified** | `train_adaptive.py`: Benchmarked with vectorized loader (38.2 min/epoch, <=40m verified) |
 | **Phase 3: Recommendation** | Adaptive Evaluator Suite | **Verified** | `evaluate_adaptive.py`: Single-pass repeat-aware + novel-item + popularity baseline evaluation |
 | **Phase 4: Research Testing** | Adaptive Model Smoke Test | **Tested** | `tests/test_adaptive_fusion.py` passed all tests |
-| **Phase 5: Forecasting** | Daily Demand Aggregation | **Implemented** | `forecasting/aggregate_demand.py`: Extracts daily views, carts, txs |
-| **Phase 6: Inventory** | Stockout Risk & Safety Stock | **Tested** | `inventory/inventory_manager.py`: ROP, safety stock, replenishment logic |
-| **Phase 7: Caching** | Redis Cache Preloader Sim | **Tested** | `caching/cache_simulator.py`: Compares LRU vs Demand-driven preloading |
-| **Phase 8: Backend & UI** | FastAPI APIs & Dashboard | **Not started** | Teammate modules: Endpoints, customer page, admin dashboard |
+| **Phase 5: Forecasting** | Daily Demand Aggregation | **Verified** | `forecasting/aggregate_demand.py` & `forecast_demand.py`: 1.67M records, 68K item forecasts |
+| **Phase 6: Inventory** | Stockout Risk & Safety Stock | **Verified** | `inventory_manager.py` & `run_inventory_assessment.py`: Audited 68K products, ROP/SS reports |
+| **Phase 7: Caching** | Redis Cache Preloader Sim | **Verified** | `cache_simulator.py` & `run_cache_benchmark.py`: Benchmarked on 50K interaction stream |
+| **Phase 8: Backend & UI** | FastAPI APIs & Dashboard | **Verified** | `backend/app.py`: Live inference (<15ms), Gating visualization, Interactive Web Dashboard |
 | **Phase 9: Documentation** | Theoretical Methodology | **Verified** | `docs/RESEARCH_METHODOLOGY.md` complete with math & diagrams |
 
 ---

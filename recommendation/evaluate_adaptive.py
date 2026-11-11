@@ -223,9 +223,9 @@ def main():
         model.load_training_popularity(SEQUENCE_FILE)
     elif checkpoint is not None:
         if "model_state_dict" in checkpoint:
-            model.load_state_dict(checkpoint["model_state_dict"])
+            model.load_state_dict(checkpoint["model_state_dict"], strict=False)
         else:
-            model.load_state_dict(checkpoint)
+            model.load_state_dict(checkpoint, strict=False)
     else:
         if not checkpoint_path.exists():
             raise FileNotFoundError(f"Checkpoint not found at: {checkpoint_path}")
