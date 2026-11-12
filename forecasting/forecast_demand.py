@@ -116,3 +116,4 @@ def compute_demand_forecasts(min_interactions: int = 5) -> Dict:
 
 if __name__ == "__main__":
     compute_demand_forecasts()
+

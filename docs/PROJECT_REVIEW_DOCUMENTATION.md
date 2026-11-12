@@ -368,3 +368,4 @@ AdaptiveContextSASRec (Epoch 1)     0.047776          0.027364          0.004886
 4. Hidasi, B., Karatzoglou, A., Baltrunas, L., & Tikk, D. (2016). *Session-based Recommendations with Recurrent Neural Networks*. In Proceedings of the International Conference on Learning Representations (ICLR).
 5. RetailRocket eCommerce Research Team. (2016). *RetailRocket Recommender System Dataset*. Kaggle Open Datasets.
 6. Silver, E. A., Pyke, D. F., & Peterson, R. (1998). *Inventory Management and Production Planning and Scheduling*. John Wiley & Sons.
+

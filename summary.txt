@@ -1188,3 +1188,17 @@ Top-10 Decision Confusion Matrix (Adaptive Context SASRec, 200,000 Candidate Pre
 - Top-10 Target Categorical Accuracy = TP / (TP + FN) = 75.85%
 
 Saved Artifact: `results/candidate_ranking_accuracy.json`
+
+
+33. SYSTEM ARCHITECTURE DIAGRAM GENERATION (11 NOVEMBER 2026)
+=============================================================
+
+Publication-quality architecture diagrams rendered via `docs/generate_architecture_diagram.py`:
+- High-Resolution PNG (300 DPI): `docs/system_architecture.png` (721 KB)
+- Scalable Vector Graphic: `docs/system_architecture.svg` (220 KB)
+
+The architecture diagram visually illustrates the four foundational tiers of the project:
+1. Data Ingestion & Preprocessing Tier (RetailRocket 2.75M events, sequence builder, context extractor).
+2. Deep Learning Recommendation Engine (Dual-stream: SASRec causal self-attention + Context MLP encoder fused via learnable adaptive gate $g$).
+3. Operational Downstream Intelligence Tier (7-Day EMA demand forecaster, Safety Stock / Reorder Point inventory auditor, predictive Redis caching engine).
+4. Application & Presentation Tier (FastAPI async microservice, Swagger UI, Interactive Analytics Dashboard).
