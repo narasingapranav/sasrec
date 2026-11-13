@@ -334,12 +334,13 @@ def search_catalog(
     item_to_idx = state.get("item_to_idx", {})
 
     if q.strip().isdigit():
-        # Exact ID lookup
+        # Exact ID lookup — get_product_details works for any integer
         raw_id = int(q.strip())
-        if str(raw_id) in item_to_idx:
-            results.append(get_product_details(raw_id))
+        details = get_product_details(raw_id)
+        details["in_dataset"] = str(raw_id) in item_to_idx
+        results.append(details)
         return {"query": q, "page": 1, "per_page": per_page,
-                "total": len(results), "results": results}
+                "total": 1, "results": results}
 
     # Text search (or empty = browse all)
     query_lower = q.strip().lower()

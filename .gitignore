@@ -53,3 +53,6 @@ desktop.ini
 # Large data files and model checkpoints (preserved locally on disk)
 data/
 models/
+
+file.txt
+finalyear.zip

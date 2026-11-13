@@ -842,7 +842,7 @@
           <!-- Sequence -->
           <div class="field">
             <label>Recent Product IDs in Sequence (comma-separated)</label>
-            <input type="text" id="seqInput" value="1042, 8593, 22104, 5501">
+            <input type="text" id="seqInput" value="57602, 13071, 142765, 5501">
           </div>
 
           <!-- Context row -->
@@ -1231,6 +1231,11 @@
           const grid = document.createElement('div');
           grid.className = 'cat-grid';
           data.results.forEach(p => {
+            const datasetChip = p.in_dataset === false
+              ? '<span class="chip" style="background:#fee2e2;color:#dc2626">Not in dataset</span>'
+              : p.in_dataset === true
+                ? '<span class="chip" style="background:#d1fae5;color:#065f46">In dataset</span>'
+                : '';
             const el = document.createElement('div');
             el.className = 'cat-item';
             el.innerHTML = `
@@ -1240,6 +1245,7 @@
                 <div class="ci-meta">
                   <span class="chip chip-cat">${p.category}</span>
                   <span class="chip chip-id">ID: ${p.raw_item_id}</span>
+                  ${datasetChip}
                 </div>
               </div>
               <span class="ci-price">$${p.price_usd.toFixed(2)}</span>
