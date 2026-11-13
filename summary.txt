@@ -1264,3 +1264,27 @@ Final Confusion Matrix (500,000 Candidate Evaluations):
 Updated Visual Artifacts:
 - `docs/model_evaluation_metrics.png` (300 DPI, updated with 10-epoch 75.38% benchmark and loss curve)
 - `docs/model_evaluation_metrics.svg` (Lossless vector graphic)
+
+
+36. PRODUCT CATALOG METADATA MAPPING & REAL-WORLD ITEM NAMES (13 NOVEMBER 2026)
+===============================================================================
+
+Motivation:
+RetailRocket uses anonymized numeric product IDs (e.g., item 4616, 1239, 4829). To present a realistic, commercial-grade demonstration and documentation for reviewers, a deterministic e-commerce product catalog mapping system was integrated.
+
+Implemented Modules:
+1. `data/product_catalog.py`:
+   - Categorical Taxonomy: Smartphones, Laptops, Audio & Headphones, Smartwatches & Wearables, Gaming & Peripherals, Footwear, Apparel, Kitchen Appliances, and Mobile Accessories.
+   - Real Commercial Brands: Apple, Samsung, Sony, Bose, Dell, Lenovo, ASUS, Nike, Adidas, Dyson, Anker, etc.
+   - Deterministic Seeding: Every raw integer item ID deterministically maps to a consistent product title, category, brand, price ($USD), and visual icon (📱, 💻, 🎧, 👟, 🎮, ⌚, etc.).
+   - Pre-generated lookup cache: `data/processed/product_catalog.json`.
+
+2. Backend & Dashboard Integration (`backend/app.py`):
+   - `RecommendItem` schema updated with `name`, `category`, `brand`, `icon`, and `price_usd`.
+   - `/api/sample-users` enriched with human-readable browsing session breadcrumbs.
+   - `/dashboard` UI updated: renders rich product cards, category badges, prices, and icons.
+   - Warehouse Inventory Table: displays product titles and icons alongside stock quantities.
+
+3. Interactive CLI Inspection Utility (`recommendation/show_product_names.py`):
+   - Command: `python recommendation/show_product_names.py --items 4616 1239 4829 --hour 20 --weekday 5`
+   - Real-time display of user browsing history, gating balance, and Top-K recommendations with titles and prices.

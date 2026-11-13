@@ -27,6 +27,7 @@ from recommendation.adaptive_fusion import AdaptiveContextSASRec
 from recommendation.evaluate_adaptive import prepare_sequences
 from inventory.inventory_manager import assess_stockout_risk, InventoryPolicy
 from caching.cache_simulator import PredictiveCacheSimulator
+from data.product_catalog import get_product_details
 
 # Paths
 CHECKPOINT_PATH = ROOT / "models" / "adaptive_sasrec_adaptive.pt"
@@ -145,6 +146,11 @@ class RecommendItem(BaseModel):
     rank: int
     raw_item_id: int
     internal_idx: int
+    name: str
+    category: str
+    brand: str
+    icon: str
+    price_usd: float
     score: float
     recommendation_type: str  # 'Repeat Interactivity' or 'Novel Discovery'
     demand_velocity_7d: Optional[float] = None
@@ -175,16 +181,21 @@ def health_check():
 
 @app.get("/api/sample-users")
 def get_sample_users():
-    return [
-        {
+    results = []
+    for u in state["sample_users"]:
+        raw_items = u["train_items"][-5:]
+        item_objs = [get_product_details(i) for i in raw_items]
+        summary_name = " ➔ ".join([f"{p['icon']} {p['brand']} {p['name'].split()[-1]}" for p in item_objs[-3:]])
+        results.append({
             "visitorid": u["visitorid"],
             "sequence_length": len(u["train_items"]),
-            "items": u["train_items"][-5:],
+            "items": raw_items,
+            "item_details": item_objs,
+            "preview_summary": summary_name,
             "target_validation": u.get("validation_item"),
             "target_test": u.get("test_item")
-        }
-        for u in state["sample_users"]
-    ]
+        })
+    return results
 
 
 @app.post("/api/recommend", response_model=RecommendResponse)
@@ -242,11 +253,17 @@ def get_recommendations(req: RecommendRequest):
         # Check demand velocity & stockout
         p_fc = forecast_dict.get(str(raw_id), {})
         velocity = p_fc.get("forecasted_demand_7d", None)
+        prod = get_product_details(raw_id)
 
         recs.append(RecommendItem(
             rank=rank,
             raw_item_id=raw_id,
             internal_idx=idx,
+            name=prod["name"],
+            category=prod["category"],
+            brand=prod["brand"],
+            icon=prod["icon"],
+            price_usd=prod["price_usd"],
             score=round(score, 4),
             recommendation_type=rec_type,
             demand_velocity_7d=velocity,
@@ -271,9 +288,17 @@ def get_inventory_alerts(limit: int = 50):
     report = state.get("inventory_report", {})
     if not report:
         return {"status": "no_report_available"}
+    crit = []
+    for item in report.get("critical_replenishment_queue", [])[:limit]:
+        p = get_product_details(item["item_id"])
+        item_copy = dict(item)
+        item_copy["name"] = p["name"]
+        item_copy["icon"] = p["icon"]
+        item_copy["category"] = p["category"]
+        crit.append(item_copy)
     return {
         "summary": report.get("summary", {}),
-        "critical_queue": report.get("critical_replenishment_queue", [])[:limit],
+        "critical_queue": crit,
         "medium_queue": report.get("medium_risk_queue", [])[:limit]
     }
 
@@ -479,7 +504,8 @@ def serve_dashboard():
                         const sel = document.getElementById('sampleUserSelect');
                         sel.innerHTML = '<option value="">-- Choose User Profile --</option>';
                         data.forEach((u, idx) => {
-                            sel.innerHTML += `<option value="${idx}">User #${u.visitorid} (${u.sequence_length} interactions)</option>`;
+                            const preview = u.preview_summary ? ` | ${u.preview_summary}` : '';
+                            sel.innerHTML += `<option value="${idx}">User #${u.visitorid} (${u.sequence_length} items)${preview}</option>`;
                         });
                     });
             }
@@ -531,11 +557,15 @@ def serve_dashboard():
                         html += `
                             <div class="list-group-item d-flex justify-content-between align-items-center py-2">
                                 <div>
-                                    <span class="fw-bold me-2">#${r.rank}</span>
-                                    <span class="fw-semibold">Item ID: ${r.raw_item_id}</span>
+                                    <span class="fs-5 me-2">${r.icon || '📦'}</span>
+                                    <span class="fw-bold me-1">#${r.rank}</span>
+                                    <span class="fw-bold text-dark">${r.name || ('Item ' + r.raw_item_id)}</span>
+                                    <span class="badge bg-light text-dark border ms-2">${r.category || 'General'}</span>
+                                    <span class="text-success fw-bold ms-2">$${r.price_usd ? r.price_usd.toFixed(2) : '--'}</span>
+                                    <small class="text-muted ms-2">(ID: ${r.raw_item_id})</small>
                                     ${velText}
                                 </div>
-                                <div>
+                                <div class="text-end">
                                     <span class="badge ${badgeClass} me-2">${r.recommendation_type}</span>
                                     <small class="text-muted fw-bold">Score: ${r.score}</small>
                                 </div>
@@ -558,9 +588,10 @@ def serve_dashboard():
 
                         let rows = '';
                         data.critical_queue.forEach(item => {
+                            const nameText = item.name ? `${item.icon || '📦'} <b>${item.name}</b> <small class="text-muted">(${item.item_id})</small>` : item.item_id;
                             rows += `
                                 <tr>
-                                    <td class="fw-bold">${item.item_id}</td>
+                                    <td>${nameText}</td>
                                     <td class="text-danger fw-bold">${item.current_stock}</td>
                                     <td>${item.safety_stock}</td>
                                     <td>${item.reorder_point}</td>
