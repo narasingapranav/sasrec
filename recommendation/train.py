@@ -79,14 +79,19 @@ def main():
     parser.add_argument("--epochs", type=int, default=1)
     parser.add_argument("--batch-size", type=int, default=128)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--device", type=str, default="auto", choices=["auto", "cpu", "cuda"],
+                        help="Compute device: 'auto' (detects CUDA), 'cuda', or 'cpu'")
 
     args = parser.parse_args()
 
     set_seed(args.seed)
 
-    device = torch.device("cpu")
+    if args.device == "auto":
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    else:
+        device = torch.device(args.device)
 
-    print("Training device:", device)
+    print("Training device:", device, f"(CUDA available: {torch.cuda.is_available()})")
 
     import json
 

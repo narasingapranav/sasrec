@@ -37,6 +37,7 @@ def evaluate_100_candidate_protocol(
     random.seed(seed)
     torch.manual_seed(seed)
     model.eval()
+    device = next(model.parameters()).device
 
     eval_records = records[:num_users]
     hits_at_1 = 0
@@ -44,7 +45,7 @@ def evaluate_100_candidate_protocol(
     hits_at_10 = 0
     ndcg_sum_10 = 0.0
 
-    print(f"Evaluating {len(eval_records):,} users under Kang & McAuley 100-Candidate Benchmark Protocol...")
+    print(f"Evaluating {len(eval_records):,} users on {device} under Kang & McAuley 100-Candidate Benchmark Protocol...")
 
     for idx, r in enumerate(eval_records, 1):
         h_items = r["train_items"]
@@ -60,7 +61,7 @@ def evaluate_100_candidate_protocol(
 
         # Candidates tensor: index 0 is true target, indices 1..99 are negatives
         candidates = [target] + negatives
-        cand_t = torch.tensor(candidates, dtype=torch.long)
+        cand_t = torch.tensor(candidates, dtype=torch.long, device=device)
 
         with torch.no_grad():
             if is_adaptive:
@@ -70,17 +71,17 @@ def evaluate_100_candidate_protocol(
                 s_i, s_h, s_w, s_wk, s_e = prepare_sequences(
                     h_items[-50:], h_hours[-50:], h_weekdays[-50:], h_events[-50:]
                 )
-                t_i = torch.tensor([s_i], dtype=torch.long)
-                t_h = torch.tensor([s_h], dtype=torch.long)
-                t_w = torch.tensor([s_w], dtype=torch.long)
-                t_wk = torch.tensor([s_wk], dtype=torch.long)
-                t_e = torch.tensor([s_e], dtype=torch.long)
+                t_i = torch.tensor([s_i], dtype=torch.long, device=device)
+                t_h = torch.tensor([s_h], dtype=torch.long, device=device)
+                t_w = torch.tensor([s_w], dtype=torch.long, device=device)
+                t_wk = torch.tensor([s_wk], dtype=torch.long, device=device)
+                t_e = torch.tensor([s_e], dtype=torch.long, device=device)
 
                 user_repr, _ = model(t_i, t_h, t_w, t_wk, t_e)
                 cand_embeds = model.sasrec.item_embedding(cand_t)
             else:
                 s_i = [0] * (50 - len(h_items[-50:])) + h_items[-50:]
-                t_i = torch.tensor([s_i], dtype=torch.long)
+                t_i = torch.tensor([s_i], dtype=torch.long, device=device)
                 user_repr = model(t_i)
                 cand_embeds = model.item_embedding(cand_t)
 
@@ -118,25 +119,27 @@ def main():
     args = parser.parse_args()
 
     records, num_items = load_data()
-    device = torch.device("cpu")
-    torch.set_num_threads(8)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if device.type == "cpu":
+        torch.set_num_threads(8)
 
     print("=" * 70)
     print(" BASE PAPER 100-CANDIDATE RANKING BENCHMARK PROTOCOL")
     print(" Protocol: 1 Positive Target + 99 Sampled Negative Candidates")
+    print(f" Device: {device} (CUDA available: {torch.cuda.is_available()})")
     print(f" Evaluation Users: {args.num_users:,}")
     print("=" * 70)
 
     # 1. Evaluate SASRec Baseline
     print("\n--- Evaluating SASRec Baseline ---")
-    sasrec = SASRec(num_items=num_items, max_seq_len=50, embedding_dim=64, num_heads=2, num_blocks=2, dropout=0.2)
+    sasrec = SASRec(num_items=num_items, max_seq_len=50, embedding_dim=64, num_heads=2, num_blocks=2, dropout=0.2).to(device)
     ckpt_sas = torch.load(ROOT / "models" / "sasrec_baseline.pt", map_location=device, weights_only=False)
     sasrec.load_state_dict(ckpt_sas["model_state_dict"])
     sasrec_metrics = evaluate_100_candidate_protocol(sasrec, records, num_items, num_users=args.num_users, is_adaptive=False)
 
     # 2. Evaluate Adaptive Context SASRec
     print("\n--- Evaluating Adaptive Context SASRec ---")
-    adaptive = AdaptiveContextSASRec(num_items=num_items, max_seq_len=50, embedding_dim=64, variant="adaptive")
+    adaptive = AdaptiveContextSASRec(num_items=num_items, max_seq_len=50, embedding_dim=64, variant="adaptive").to(device)
     ckpt_ad = torch.load(ROOT / "models" / "adaptive_sasrec_adaptive.pt", map_location=device, weights_only=False)
     adaptive.load_state_dict(ckpt_ad["model_state_dict"], strict=False)
     adaptive_metrics = evaluate_100_candidate_protocol(adaptive, records, num_items, num_users=args.num_users, is_adaptive=True)

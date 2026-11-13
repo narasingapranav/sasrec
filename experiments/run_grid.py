@@ -210,8 +210,8 @@ def run_experiment_cell(
             train_ds,
             batch_size=batch_size,
             shuffle=True,
-            num_workers=0,
-            pin_memory=False
+            num_workers=2 if device.type == "cuda" else 0,
+            pin_memory=True if device.type == "cuda" else False
         )
 
         completed_epochs = epochs
@@ -357,10 +357,12 @@ def main():
                         help="Random seeds to train across")
     parser.add_argument("--epochs", type=int, default=1, help="Number of training epochs")
     parser.add_argument("--batch-size", type=int, default=DEFAULT_BATCH_SIZE,
-                        help="CPU batch size (default: 32)")
+                        help="Batch size (default: 32 for CPU, recommended 256 for GPU)")
     parser.add_argument("--lr", type=float, default=DEFAULT_LR, help="Learning rate (default: 0.0005)")
     parser.add_argument("--num-threads", type=int, default=DEFAULT_NUM_THREADS,
                         help="PyTorch CPU threads (default: 8)")
+    parser.add_argument("--device", type=str, default="auto", choices=["auto", "cpu", "cuda"],
+                        help="Compute device: 'auto' (detects CUDA), 'cuda', or 'cpu'")
     parser.add_argument("--eval-split", choices=("validation", "test"), default="validation",
                         help="Evaluation split (default: validation)")
     parser.add_argument("--force", action="store_true",
@@ -371,8 +373,13 @@ def main():
                         help="Run quick smoke test with 2000 samples and 100 eval users")
     args = parser.parse_args()
 
-    torch.set_num_threads(args.num_threads)
-    device = torch.device("cpu")
+    if args.device == "auto":
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    else:
+        device = torch.device(args.device)
+
+    if device.type == "cpu":
+        torch.set_num_threads(args.num_threads)
 
     variants = list(SUPPORTED_VARIANTS.keys()) if "all" in args.variants else args.variants
     seeds = args.seeds
@@ -381,6 +388,7 @@ def main():
     print(" ABLATION GRID EXPERIMENT SUITE")
     print(f" Variants ({len(variants)}): {variants}")
     print(f" Seeds ({len(seeds)}): {seeds}")
+    print(f" Device: {device} (CUDA available: {torch.cuda.is_available()})")
     print(f" Hyperparameters: batch_size={args.batch_size}, lr={args.lr}, threads={args.num_threads}")
     print(f" Evaluation Split: {args.eval_split}")
     print("=" * 70)
