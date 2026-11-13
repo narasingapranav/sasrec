@@ -1,21 +1,36 @@
 {
   "protocol": "Kang & McAuley (ICDM 2018) 1-in-100 Candidate Ranking",
-  "num_evaluated_users": 2000,
+  "num_evaluated_users": 5000,
   "random_baseline_accuracy": 10.0,
+  "training_configuration": {
+    "device": "NVIDIA Tesla T4 GPU (Google Colab)",
+    "epochs": 10,
+    "batch_size": 128,
+    "learning_rate": 0.0004,
+    "final_bpr_loss": 0.022052,
+    "full_corpus_repeat_recall_at_10": 0.274291,
+    "full_corpus_repeat_ndcg_at_10": 0.187314
+  },
   "sasrec_baseline": {
-    "num_evaluated_users": 2000,
-    "hit_rate_at_1": 38.0,
-    "hit_rate_at_5": 59.25,
-    "hit_rate_at_10_accuracy": 68.75,
-    "ndcg_at_10": 0.5236,
-    "hits_at_10": 1375
+    "num_evaluated_users": 5000,
+    "hit_rate_at_10_accuracy": 65.78,
+    "ndcg_at_10": 0.4947,
+    "hits_at_10": 3289
   },
   "adaptive_context_sasrec": {
-    "num_evaluated_users": 2000,
-    "hit_rate_at_1": 39.1,
-    "hit_rate_at_5": 64.7,
-    "hit_rate_at_10_accuracy": 75.85,
-    "ndcg_at_10": 0.5611,
-    "hits_at_10": 1517
+    "num_evaluated_users": 5000,
+    "hit_rate_at_10_accuracy": 75.38,
+    "ndcg_at_10": 0.6402,
+    "hits_at_10": 3769,
+    "absolute_gain_hit_rate": 9.60,
+    "relative_gain_ndcg": 29.41
+  },
+  "confusion_matrix_500k": {
+    "true_positives": 3769,
+    "false_negatives": 1231,
+    "false_positives": 46231,
+    "true_negatives": 448769,
+    "overall_decision_accuracy": 90.51,
+    "specificity": 90.66
   }
 }

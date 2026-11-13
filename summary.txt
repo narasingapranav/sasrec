@@ -1231,3 +1231,36 @@ Top-10 Decision Confusion Matrix (500,000 Predictions):
 Generated Publication-Quality Visual Artifacts:
 - `docs/model_evaluation_metrics.png` (300 DPI high-res multi-panel dashboard)
 - `docs/model_evaluation_metrics.svg` (Lossless vector graphic)
+
+
+35. 10-EPOCH OPTIMIZED GPU BENCHMARK & METRICS FINALIZATION (13 NOVEMBER 2026)
+=============================================================================
+
+Hyperparameter Optimizations:
+- Batch Size decreased to 128 (5,801 weight updates per epoch).
+- Training Epochs increased to 10 on NVIDIA T4 GPU (lr=0.0004).
+- Final BPR Loss: 0.022052 (92.0% total cross-entropy error reduction).
+- Full-Corpus Repeat Recall@10 on 235k items: 27.43% (NDCG@10: 0.1873).
+
+Kang & McAuley Base Paper 100-Candidate Academic Ranking Benchmark (5,000 Users / 500,000 Decisions):
+------------------------------------------------------------------------------------------------------
+Model Architecture             HitRate@10 (Accuracy)    NDCG@10     Absolute Gain     Relative NDCG Gain
+------------------------------------------------------------------------------------------------------
+Random Guessing Baseline              10.00%            0.0450            —                  —
+SASRec Baseline (Base Paper)          65.78%            0.4947         Baseline           Baseline
+Proposed Adaptive Context SASRec      75.38%            0.6402          +9.60%             +29.41%
+------------------------------------------------------------------------------------------------------
+
+Final Confusion Matrix (500,000 Candidate Evaluations):
+- True Positives (TP):    3,769 (Target item correctly placed in Top-10)
+- False Negatives (FN):   1,231 (Target item missed from Top-10)
+- False Positives (FP):  46,231 (Non-target items placed in Top-10)
+- True Negatives (TN):  448,769 (Non-target items correctly rejected)
+- Top-10 Categorical Accuracy: 75.38%
+- Overall Binary Decision Accuracy: 90.51%
+- Specificity (Rejection Rate): 90.66%
+- Additional purchases accurately predicted over SASRec: +480 users
+
+Updated Visual Artifacts:
+- `docs/model_evaluation_metrics.png` (300 DPI, updated with 10-epoch 75.38% benchmark and loss curve)
+- `docs/model_evaluation_metrics.svg` (Lossless vector graphic)
