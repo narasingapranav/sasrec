@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Adaptive RecSys · E-commerce Operations</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* ── Design tokens ───────────────────────────────────────────── */
+    :root {
+      --bg: #f0f2f7;
+      --surface: #ffffff;
+      --surface-raised: #fafbff;
+      --border: #e4e8f0;
+      --text-primary: #0f172a;
+      --text-secondary: #64748b;
+      --text-muted: #94a3b8;
+      --accent: #4f46e5;
+      --accent-light: #ede9fe;
+      --accent-hover: #4338ca;
+      --success: #059669;
+      --success-light: #d1fae5;
+      --danger: #dc2626;
+      --danger-light: #fee2e2;
+      --warning: #d97706;
+      --warning-light: #fef3c7;
+      --gold: #f59e0b;
+      --silver: #94a3b8;
+      --bronze: #b45309;
+      --radius-sm: 6px;
+      --radius: 12px;
+      --radius-lg: 16px;
+      --shadow-sm: 0 1px 3px rgba(0,0,0,.07), 0 1px 2px rgba(0,0,0,.05);
+      --shadow: 0 4px 16px rgba(0,0,0,.08);
+      --shadow-lg: 0 8px 32px rgba(0,0,0,.10);
+      --transition: 0.18s ease;
+    }
+
+    /* ── Reset / base ────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text-primary);
+      font-size: 14px;
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    a { color: inherit; text-decoration: none; }
+
+    /* ── Top bar ─────────────────────────────────────────────────── */
+    .topbar {
+      background: linear-gradient(135deg, #1e1b4b 0%, #3730a3 60%, #4f46e5 100%);
+      color: #fff;
+      padding: 0 32px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 12px rgba(79,70,229,.35);
+    }
+    .topbar-brand { display: flex; align-items: center; gap: 10px; }
+    .topbar-brand .logo {
+      width: 34px; height: 34px;
+      background: rgba(255,255,255,.18);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+    .topbar-title { font-weight: 700; font-size: 15px; letter-spacing: -.01em; }
+    .topbar-sub { font-size: 11px; opacity: .7; margin-top: 1px; }
+    .topbar-badges { display: flex; gap: 8px; align-items: center; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    }
+    .pill-white { background: rgba(255,255,255,.18); color: #fff; }
+    .pill-green { background: #d1fae5; color: #065f46; }
+    .pill-indigo { background: var(--accent-light); color: var(--accent); }
+    .pill-red { background: var(--danger-light); color: var(--danger); }
+    .pill-amber { background: var(--warning-light); color: var(--warning); }
+
+    /* ── Perf banner ─────────────────────────────────────────────── */
+    .perf-banner {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 32px;
+      display: flex; align-items: center; gap: 24px; flex-wrap: wrap;
+    }
+    .perf-stat { display: flex; align-items: center; gap: 8px; }
+    .perf-stat .label { font-size: 11px; color: var(--text-muted); font-weight: 500; text-transform: uppercase; letter-spacing: .04em; }
+    .perf-stat .value { font-size: 15px; font-weight: 700; color: var(--text-primary); }
+    .perf-stat .delta { font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 999px; }
+    .delta-up { background: var(--success-light); color: var(--success); }
+    .divider { width: 1px; height: 28px; background: var(--border); }
+
+    /* ── Main layout ─────────────────────────────────────────────── */
+    .main { max-width: 1360px; margin: 0 auto; padding: 28px 32px 48px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+
+    @media (max-width: 1024px) { .grid-2 { grid-template-columns: 1fr; } }
+    @media (max-width: 600px)  { .main { padding: 16px; } .topbar { padding: 0 16px; } .perf-banner { padding: 10px 16px; } }
+
+    /* ── Card ────────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      transition: box-shadow var(--transition);
+    }
+    .card:hover { box-shadow: var(--shadow); }
+    .card-head {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: var(--surface-raised);
+    }
+    .card-title { font-weight: 600; font-size: 13.5px; display: flex; align-items: center; gap: 7px; }
+    .card-icon {
+      width: 28px; height: 28px; border-radius: 7px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px;
+    }
+    .icon-indigo { background: var(--accent-light); }
+    .icon-red    { background: var(--danger-light); }
+    .icon-green  { background: var(--success-light); }
+    .card-body { padding: 20px; }
+
+    /* ── Form elements ───────────────────────────────────────────── */
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block; font-size: 11.5px; font-weight: 600;
+      text-transform: uppercase; letter-spacing: .04em;
+      color: var(--text-secondary); margin-bottom: 5px;
+    }
+    input[type=text], input[type=number], select {
+      width: 100%;
+      padding: 8px 11px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-family: inherit; font-size: 13.5px; color: var(--text-primary);
+      background: var(--surface);
+      transition: border-color var(--transition), box-shadow var(--transition);
+      outline: none;
+    }
+    input[type=text]:focus, input[type=number]:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(79,70,229,.12);
+    }
+    .fields-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+
+    /* ── Button ──────────────────────────────────────────────────── */
+    .btn-primary {
+      display: flex; align-items: center; justify-content: center; gap: 7px;
+      width: 100%; padding: 10px;
+      background: var(--accent); color: #fff;
+      border: none; border-radius: var(--radius-sm);
+      font-family: inherit; font-size: 13.5px; font-weight: 600;
+      cursor: pointer; transition: background var(--transition), transform var(--transition), box-shadow var(--transition);
+      box-shadow: 0 2px 8px rgba(79,70,229,.30);
+    }
+    .btn-primary:hover { background: var(--accent-hover); transform: translateY(-1px); box-shadow: 0 4px 12px rgba(79,70,229,.35); }
+    .btn-primary:active { transform: translateY(0); }
+    .btn-primary.loading { opacity: .7; pointer-events: none; }
+
+    /* ── Gate meter ──────────────────────────────────────────────── */
+    .gate-panel {
+      margin-top: 14px;
+      background: var(--surface-raised);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      display: none;
+    }
+    .gate-labels { display: flex; justify-content: space-between; margin-bottom: 7px; }
+    .gate-label { font-size: 11.5px; font-weight: 600; }
+    .gate-label.seq { color: var(--accent); }
+    .gate-label.ctx { color: var(--warning); }
+    .gate-bar {
+      height: 10px; border-radius: 999px; overflow: hidden;
+      display: flex; background: var(--border);
+    }
+    .gate-seg-seq { background: var(--accent); height: 100%; transition: width .4s ease; }
+    .gate-seg-ctx { background: var(--warning); height: 100%; transition: width .4s ease; }
+    .gate-formula { font-size: 10.5px; color: var(--text-muted); text-align: center; margin-top: 7px; font-style: italic; }
+
+    /* ── Recommendation cards ────────────────────────────────────── */
+    .rec-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+    .rec-card {
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 13px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      transition: border-color var(--transition), box-shadow var(--transition), transform var(--transition);
+    }
+    .rec-card:hover { border-color: #c7d2fe; box-shadow: var(--shadow-sm); transform: translateX(2px); }
+    .rank-badge {
+      width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 700;
+    }
+    .rank-1 { background: #fef3c7; color: var(--gold); border: 2px solid var(--gold); }
+    .rank-2 { background: #f1f5f9; color: var(--silver); border: 2px solid var(--silver); }
+    .rank-3 { background: #fef9f0; color: var(--bronze); border: 2px solid var(--bronze); }
+    .rank-n { background: var(--bg); color: var(--text-muted); border: 2px solid var(--border); }
+    .rec-icon { font-size: 22px; flex-shrink: 0; }
+    .rec-info { flex: 1; min-width: 0; }
+    .rec-name { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rec-meta { display: flex; align-items: center; gap: 6px; margin-top: 2px; flex-wrap: wrap; }
+    .chip {
+      display: inline-block; padding: 2px 7px; border-radius: 999px;
+      font-size: 10.5px; font-weight: 600;
+    }
+    .chip-cat   { background: #ede9fe; color: #5b21b6; }
+    .chip-id    { background: #f1f5f9; color: var(--text-secondary); }
+    .chip-vel   { background: #d1fae5; color: #065f46; }
+    .chip-novel { background: #d1fae5; color: #065f46; }
+    .chip-repeat{ background: #dbeafe; color: #1e40af; }
+    .rec-right { text-align: right; flex-shrink: 0; }
+    .rec-price { font-weight: 700; font-size: 13px; color: var(--success); }
+    .rec-score { font-size: 10.5px; color: var(--text-muted); margin-top: 2px; }
+
+    /* ── Stat row ────────────────────────────────────────────────── */
+    .stat-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+    .stat-box {
+      background: var(--surface-raised); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px 14px; text-align: center;
+    }
+    .stat-box .s-num { font-size: 20px; font-weight: 700; line-height: 1.1; }
+    .stat-box .s-label { font-size: 10.5px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; margin-top: 2px; }
+    .s-danger { color: var(--danger); }
+    .s-warning { color: var(--warning); }
+    .s-accent  { color: var(--accent); }
+
+    /* ── Table ───────────────────────────────────────────────────── */
+    .section-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); margin-bottom: 8px; }
+    .tbl-wrap { overflow-x: auto; border-radius: var(--radius-sm); border: 1px solid var(--border); max-height: 240px; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    thead th {
+      background: var(--surface-raised); padding: 8px 12px;
+      text-align: left; font-weight: 600; font-size: 11px; text-transform: uppercase;
+      letter-spacing: .04em; color: var(--text-secondary);
+      border-bottom: 1px solid var(--border); position: sticky; top: 0;
+    }
+    tbody td { padding: 8px 12px; border-bottom: 1px solid #f0f2f7; vertical-align: middle; }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover td { background: var(--surface-raised); }
+    .td-name { font-weight: 500; display: flex; align-items: center; gap: 5px; }
+    .td-id { font-size: 10.5px; color: var(--text-muted); }
+    .td-danger { color: var(--danger); font-weight: 700; }
+    .badge {
+      display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 700;
+    }
+    .badge-danger { background: var(--danger-light); color: var(--danger); }
+    .badge-success { background: var(--success-light); color: var(--success); }
+    .badge-muted { background: #f1f5f9; color: var(--text-secondary); }
+
+    /* ── Cache table special ─────────────────────────────────────── */
+    .cache-gain { font-weight: 700; color: var(--success); }
+
+    /* ── Empty / loading states ──────────────────────────────────── */
+    .state-cell { text-align: center; color: var(--text-muted); padding: 20px !important; font-style: italic; }
+
+    /* ── Spinner ─────────────────────────────────────────────────── */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; }
+
+    /* ── Footer ──────────────────────────────────────────────────── */
+    .footer {
+      text-align: center; color: var(--text-muted); font-size: 11px;
+      padding: 20px 32px 32px; border-top: 1px solid var(--border);
+      margin-top: 12px;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Top bar ───────────────────────────────────────────────────── -->
+<header class="topbar">
+  <div class="topbar-brand">
+    <div class="logo">🛒</div>
+    <div>
+      <div class="topbar-title">Adaptive AI E-commerce Operations Suite</div>
+      <div class="topbar-sub">Adaptive Context Fusion · Demand Forecasting · Inventory · Predictive Caching</div>
+    </div>
+  </div>
+  <div class="topbar-badges">
+    <span class="pill pill-white">Model: AdaptiveContextSASRec</span>
+    <span class="pill pill-white" id="liveClock"></span>
+  </div>
+</header>
+
+<!-- ── Performance banner ────────────────────────────────────────── -->
+<div class="perf-banner">
+  <div class="perf-stat">
+    <span class="label">HitRate@10</span>
+    <span class="value">75.38%</span>
+    <span class="delta delta-up">+9.60%</span>
+  </div>
+  <div class="divider"></div>
+  <div class="perf-stat">
+    <span class="label">NDCG@10</span>
+    <span class="value">0.6402</span>
+    <span class="delta delta-up">vs 0.4947</span>
+  </div>
+  <div class="divider"></div>
+  <div class="perf-stat">
+    <span class="label">Decision Accuracy</span>
+    <span class="value">90.51%</span>
+  </div>
+  <div class="divider"></div>
+  <div class="perf-stat">
+    <span class="label">Training Users</span>
+    <span class="value">120,416</span>
+  </div>
+  <div class="divider"></div>
+  <div class="perf-stat">
+    <span class="label">Benchmark Protocol</span>
+    <span class="value">100-Candidate</span>
+    <span class="delta delta-up">Kang & McAuley</span>
+  </div>
+</div>
+
+<!-- ── Main content ──────────────────────────────────────────────── -->
+<main class="main">
+  <div class="grid-2">
+
+    <!-- ═══ LEFT: Recommendation Engine ═══════════════════════════ -->
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title">
+          <span class="card-icon icon-indigo">🎯</span>
+          Interactive Next-Item Recommendation
+        </div>
+        <span class="pill pill-indigo">AdaptiveContextSASRec</span>
+      </div>
+      <div class="card-body">
+
+        <!-- User select -->
+        <div class="field">
+          <label>Sample User Interaction Session</label>
+          <select id="sampleUserSelect" onchange="loadSelectedUser()">
+            <option value="">Loading users…</option>
+          </select>
+        </div>
+
+        <!-- Sequence -->
+        <div class="field">
+          <label>Recent Product IDs in Sequence (comma-separated)</label>
+          <input type="text" id="seqInput" value="1042, 8593, 22104, 5501">
+        </div>
+
+        <!-- Context row -->
+        <div class="fields-row" style="margin-bottom: 14px;">
+          <div class="field" style="margin-bottom:0">
+            <label>Current Hour</label>
+            <input type="number" id="hourInput" value="15" min="0" max="23">
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label>Day of Week</label>
+            <select id="weekdayInput">
+              <option value="0">Monday</option>
+              <option value="1">Tuesday</option>
+              <option value="2" selected>Wednesday</option>
+              <option value="3">Thursday</option>
+              <option value="4">Friday</option>
+              <option value="5">Saturday</option>
+              <option value="6">Sunday</option>
+            </select>
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label>Last Action</label>
+            <select id="eventInput">
+              <option value="view">View</option>
+              <option value="addtocart" selected>Add to Cart</option>
+              <option value="transaction">Purchase</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- CTA -->
+        <button class="btn-primary" id="inferBtn" onclick="runInference()">
+          <span id="btnIcon">⚡</span>
+          <span id="btnLabel">Generate Top-10 Recommendations</span>
+        </button>
+
+        <!-- Gate meter -->
+        <div class="gate-panel" id="gateVisual">
+          <div class="gate-labels">
+            <span class="gate-label seq">🔵 Sequential History — <strong><span id="seqPct">50%</span></strong></span>
+            <span class="gate-label ctx">🟠 Contextual Features — <strong><span id="ctxPct">50%</span></strong></span>
+          </div>
+          <div class="gate-bar">
+            <div class="gate-seg-seq" id="meterSeq" style="width:50%"></div>
+            <div class="gate-seg-ctx" id="meterCtx" style="width:50%"></div>
+          </div>
+          <div class="gate-formula">
+            Convex Adaptive Gate: <em>h<sub>f</sub> = g ⊙ h<sub>s</sub> + (1−g) ⊙ h<sub>c</sub></em>
+            &nbsp;·&nbsp; Latency: <span id="latVal">0</span> ms
+          </div>
+        </div>
+
+        <!-- Results -->
+        <div id="recsContainer" class="rec-list"></div>
+      </div>
+    </div>
+
+    <!-- ═══ RIGHT: Operations ══════════════════════════════════════ -->
+    <div style="display:flex; flex-direction:column; gap:20px;">
+
+      <!-- Inventory card -->
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">
+            <span class="card-icon icon-red">📦</span>
+            Warehouse Inventory Intelligence
+          </div>
+          <span class="pill pill-red">ROP & Safety Stock</span>
+        </div>
+        <div class="card-body">
+          <div class="stat-row">
+            <div class="stat-box">
+              <div class="s-num s-danger" id="highRiskCount">…</div>
+              <div class="s-label">High Risk</div>
+            </div>
+            <div class="stat-box">
+              <div class="s-num s-warning" id="medRiskCount">…</div>
+              <div class="s-label">Medium Risk</div>
+            </div>
+            <div class="stat-box">
+              <div class="s-num s-accent" id="unitsCount">…</div>
+              <div class="s-label">Units to Order</div>
+            </div>
+          </div>
+          <div class="section-label">Critical Reorder Queue</div>
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Stock</th>
+                  <th>Safety</th>
+                  <th>ROP</th>
+                  <th>Replenish</th>
+                </tr>
+              </thead>
+              <tbody id="invTableBody">
+                <tr><td colspan="5" class="state-cell">Loading inventory audit…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Caching card -->
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">
+            <span class="card-icon icon-green">⚡</span>
+            Redis Predictive Caching Simulator
+          </div>
+          <span class="pill pill-green">Demand Preload vs LRU</span>
+        </div>
+        <div class="card-body">
+          <div class="tbl-wrap" style="max-height:none">
+            <table>
+              <thead>
+                <tr>
+                  <th>Cache Capacity</th>
+                  <th>Standard LRU</th>
+                  <th>Predictive + LRU</th>
+                  <th>Hit Gain</th>
+                </tr>
+              </thead>
+              <tbody id="cacheTableBody">
+                <tr><td colspan="4" class="state-cell">Loading caching benchmarks…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /right column -->
+  </div><!-- /grid -->
+</main>
+
+<footer class="footer">
+  Adaptive AI E-commerce Recommendation Suite &nbsp;·&nbsp; B.Tech CS Capstone &nbsp;·&nbsp;
+  Dataset: RetailRocket (2.76M events, 235,061 items) &nbsp;·&nbsp;
+  Benchmark: Kang &amp; McAuley 100-Candidate Protocol
+</footer>
+
+<script>
+  /* ── Clock ───────────────────────────────────────────────────── */
+  (function tickClock() {
+    const el = document.getElementById('liveClock');
+    const fmt = () => new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    if (el) el.textContent = fmt();
+    setTimeout(tickClock, 1000);
+  })();
+
+  /* ── State ───────────────────────────────────────────────────── */
+  let sampleUsers = [];
+
+  window.onload = function () {
+    loadSamples();
+    loadInventory();
+    loadCaching();
+  };
+
+  /* ── Sample users ────────────────────────────────────────────── */
+  function loadSamples() {
+    fetch('/api/sample-users')
+      .then(res => res.json())
+      .then(data => {
+        sampleUsers = data;
+        const sel = document.getElementById('sampleUserSelect');
+        sel.innerHTML = '<option value="">— Choose a User Profile —</option>';
+        data.forEach((u, idx) => {
+          const preview = u.preview_summary ? ` · ${u.preview_summary}` : '';
+          sel.innerHTML += `<option value="${idx}">User #${u.visitorid} (${u.sequence_length} items)${preview}</option>`;
+        });
+      })
+      .catch(() => {
+        document.getElementById('sampleUserSelect').innerHTML = '<option value="">Failed to load users</option>';
+      });
+  }
+
+  function loadSelectedUser() {
+    const idx = document.getElementById('sampleUserSelect').value;
+    if (idx === '') return;
+    const u = sampleUsers[idx];
+    document.getElementById('seqInput').value = u.items.join(', ');
+    runInference();
+  }
+
+  /* ── Inference ───────────────────────────────────────────────── */
+  function runInference() {
+    const rawSeq = document.getElementById('seqInput').value
+      .split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n));
+    const hour    = parseInt(document.getElementById('hourInput').value) || 12;
+    const weekday = parseInt(document.getElementById('weekdayInput').value) || 2;
+    const event   = document.getElementById('eventInput').value || 'view';
+
+    const payload = {
+      item_ids: rawSeq,
+      hours:    new Array(rawSeq.length).fill(hour),
+      weekdays: new Array(rawSeq.length).fill(weekday),
+      events:   new Array(rawSeq.length).fill(event),
+      k: 10
+    };
+
+    // Loading state
+    const btn  = document.getElementById('inferBtn');
+    const icon = document.getElementById('btnIcon');
+    const lbl  = document.getElementById('btnLabel');
+    btn.classList.add('loading');
+    icon.innerHTML = '<span class="spinner"></span>';
+    lbl.textContent = 'Running inference…';
+
+    fetch('/api/recommend', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    })
+      .then(res => res.json())
+      .then(data => {
+        // Gate meter
+        const gv   = document.getElementById('gateVisual');
+        gv.style.display = 'block';
+        const seqP = Math.round(data.sequential_weight * 100);
+        const ctxP = 100 - seqP;
+        document.getElementById('seqPct').textContent   = seqP + '%';
+        document.getElementById('ctxPct').textContent   = ctxP + '%';
+        document.getElementById('meterSeq').style.width = seqP + '%';
+        document.getElementById('meterCtx').style.width = ctxP + '%';
+        document.getElementById('latVal').textContent   = data.latency_ms;
+
+        // Render recommendation cards
+        const container = document.getElementById('recsContainer');
+        container.innerHTML = '';
+        data.recommendations.forEach(r => {
+          const rankClass = r.rank === 1 ? 'rank-1' : r.rank === 2 ? 'rank-2' : r.rank === 3 ? 'rank-3' : 'rank-n';
+          const typeChip  = r.recommendation_type && r.recommendation_type.includes('Repeat')
+            ? `<span class="chip chip-repeat">${r.recommendation_type}</span>`
+            : `<span class="chip chip-novel">${r.recommendation_type || 'Novel'}</span>`;
+          const velChip = r.demand_velocity_7d
+            ? `<span class="chip chip-vel">7d vel: ${r.demand_velocity_7d}</span>` : '';
+          const price = r.price_usd != null ? `$${r.price_usd.toFixed(2)}` : '—';
+
+          const card = document.createElement('div');
+          card.className = 'rec-card';
+          card.innerHTML = `
+            <div class="rank-badge ${rankClass}">${r.rank}</div>
+            <span class="rec-icon">${r.icon || '📦'}</span>
+            <div class="rec-info">
+              <div class="rec-name">${r.name || 'Item ' + r.raw_item_id}</div>
+              <div class="rec-meta">
+                <span class="chip chip-cat">${r.category || 'General'}</span>
+                <span class="chip chip-id">ID: ${r.raw_item_id}</span>
+                ${typeChip}
+                ${velChip}
+              </div>
+            </div>
+            <div class="rec-right">
+              <div class="rec-price">${price}</div>
+              <div class="rec-score">Score: ${r.score}</div>
+            </div>
+          `;
+          container.appendChild(card);
+        });
+      })
+      .catch(err => {
+        document.getElementById('recsContainer').innerHTML =
+          `<div style="color:var(--danger);font-size:12px;padding:12px 0">⚠ Inference failed: ${err.message}</div>`;
+      })
+      .finally(() => {
+        btn.classList.remove('loading');
+        icon.textContent = '⚡';
+        lbl.textContent  = 'Generate Top-10 Recommendations';
+      });
+  }
+
+  /* ── Inventory ───────────────────────────────────────────────── */
+  function loadInventory() {
+    fetch('/api/inventory?limit=10')
+      .then(res => res.json())
+      .then(data => {
+        if (!data.summary) return;
+        document.getElementById('highRiskCount').textContent = data.summary.high_risk_count.toLocaleString();
+        document.getElementById('medRiskCount').textContent  = data.summary.medium_risk_count.toLocaleString();
+        document.getElementById('unitsCount').textContent    = data.summary.total_units_to_replenish.toLocaleString();
+
+        const tbody = document.getElementById('invTableBody');
+        tbody.innerHTML = '';
+        data.critical_queue.forEach(item => {
+          const nameCell = item.name
+            ? `<div class="td-name">${item.icon || '📦'} <span>${item.name}</span></div><div class="td-id">${item.item_id}</div>`
+            : item.item_id;
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${nameCell}</td>
+            <td class="td-danger">${item.current_stock}</td>
+            <td>${item.safety_stock}</td>
+            <td>${item.reorder_point}</td>
+            <td><span class="badge badge-danger">+${item.suggested_replenishment_qty}</span></td>
+          `;
+          tbody.appendChild(tr);
+        });
+      })
+      .catch(() => {
+        document.getElementById('invTableBody').innerHTML =
+          '<tr><td colspan="5" class="state-cell">Failed to load inventory data</td></tr>';
+      });
+  }
+
+  /* ── Caching ─────────────────────────────────────────────────── */
+  function loadCaching() {
+    fetch('/api/caching')
+      .then(res => res.json())
+      .then(data => {
+        if (!data.benchmarks) return;
+        const tbody = document.getElementById('cacheTableBody');
+        tbody.innerHTML = '';
+        data.benchmarks.forEach(b => {
+          const lruPct  = (b.lru.hit_ratio * 100).toFixed(2);
+          const predPct = (b.predictive.hit_ratio * 100).toFixed(2);
+          const gain    = (b.absolute_hit_rate_gain * 100).toFixed(2);
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td><span class="badge badge-muted">${b.capacity} keys</span></td>
+            <td style="color:var(--text-secondary)">${lruPct}%</td>
+            <td style="color:var(--success);font-weight:700">${predPct}%</td>
+            <td><span class="badge badge-success">+${gain}%</span></td>
+          `;
+          tbody.appendChild(tr);
+        });
+      })
+      .catch(() => {
+        document.getElementById('cacheTableBody').innerHTML =
+          '<tr><td colspan="4" class="state-cell">Failed to load caching data</td></tr>';
+      });
+  }
+</script>
+</body>
+</html>
