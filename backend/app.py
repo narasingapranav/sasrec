@@ -321,314 +321,57 @@ def get_cache_stats():
     return state.get("cache_report", {"status": "no_cache_report_available"})
 
 
+# Product Catalog Lookup
+@app.get("/api/catalog")
+def search_catalog(
+    q: str = Query("", description="Search by item ID or product name"),
+    page: int = Query(1, ge=1, description="Page number"),
+    per_page: int = Query(25, ge=1, le=100, description="Results per page"),
+):
+    """Search or browse the product catalog.  Accepts a numeric ID for exact
+    lookup, or a text query for name/category/brand substring search."""
+    results = []
+    item_to_idx = state.get("item_to_idx", {})
+
+    if q.strip().isdigit():
+        # Exact ID lookup
+        raw_id = int(q.strip())
+        if str(raw_id) in item_to_idx:
+            results.append(get_product_details(raw_id))
+        return {"query": q, "page": 1, "per_page": per_page,
+                "total": len(results), "results": results}
+
+    # Text search (or empty = browse all)
+    query_lower = q.strip().lower()
+    all_ids = sorted(item_to_idx.keys(), key=lambda k: int(k))
+    matched_ids = []
+
+    if query_lower == "":
+        matched_ids = all_ids
+    else:
+        for item_str in all_ids:
+            p = get_product_details(int(item_str))
+            if (query_lower in p["name"].lower()
+                    or query_lower in p["category"].lower()
+                    or query_lower in p["brand"].lower()):
+                matched_ids.append(item_str)
+
+    total = len(matched_ids)
+    start = (page - 1) * per_page
+    page_ids = matched_ids[start : start + per_page]
+    results = [get_product_details(int(iid)) for iid in page_ids]
+
+    return {"query": q, "page": page, "per_page": per_page,
+            "total": total, "results": results}
+
+
 # Interactive Web Dashboard
+DASHBOARD_HTML_FILE = Path(__file__).resolve().parent / "dashboard.html"
+
 @app.get("/", response_class=HTMLResponse)
 @app.get("/dashboard", response_class=HTMLResponse)
 def serve_dashboard():
-    html_content = """
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Adaptive Context RecSys & E-commerce Operations Suite</title>
-        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-        <style>
-            body { background-color: #f4f6f9; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-            .header-banner { background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); color: white; padding: 25px 0; margin-bottom: 25px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
-            .card { border: none; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); margin-bottom: 20px; }
-            .card-header { background-color: white; border-bottom: 2px solid #eef2f5; font-weight: 600; font-size: 1.1rem; }
-            .badge-repeat { background-color: #e3f2fd; color: #1565c0; font-weight: 600; padding: 6px 10px; border-radius: 6px; }
-            .badge-novel { background-color: #e8f5e9; color: #2e7d32; font-weight: 600; padding: 6px 10px; border-radius: 6px; }
-            .gate-meter { height: 18px; border-radius: 9px; overflow: hidden; display: flex; margin: 10px 0; }
-            .gate-seq { background-color: #1976d2; }
-            .gate-ctx { background-color: #ff9800; }
-            .risk-high { background-color: #ffebee; color: #c62828; font-weight: bold; }
-            .risk-medium { background-color: #fff8e1; color: #f57f17; font-weight: bold; }
-            .risk-low { background-color: #e8f5e9; color: #2e7d32; font-weight: bold; }
-        </style>
-    </head>
-    <body>
-        <div class="header-banner">
-            <div class="container">
-                <h2 class="mb-1">Adaptive AI E-commerce Operations & Recommendation Suite</h2>
-                <p class="mb-0 text-light opacity-75">Adaptive Context Fusion Sequential Recommendation, Demand Forecasting, Safety Stock (ROP) & Predictive Caching</p>
-            </div>
-        </div>
-
-        <div class="container pb-5">
-            <div class="row">
-                <!-- Left Column: Live Recommendation Engine -->
-                <div class="col-lg-6">
-                    <div class="card">
-                        <div class="card-header d-flex justify-content-between align-items-center">
-                            <span>Interactive Next-Item Recommendation</span>
-                            <span class="badge bg-primary">Model: AdaptiveContextSASRec</span>
-                        </div>
-                        <div class="card-body">
-                            <div class="mb-3">
-                                <label class="form-label fw-bold">Select Sample User Interaction Session:</label>
-                                <select id="sampleUserSelect" class="form-select" onchange="loadSelectedUser()">
-                                    <option value="">Loading users...</option>
-                                </select>
-                            </div>
-
-                            <div class="mb-3">
-                                <label class="form-label fw-bold">Recent Product IDs in Sequence (comma separated):</label>
-                                <input type="text" id="seqInput" class="form-control" value="1042, 8593, 22104, 5501">
-                            </div>
-
-                            <div class="row mb-3">
-                                <div class="col-4">
-                                    <label class="form-label fw-semibold">Current Hour:</label>
-                                    <input type="number" id="hourInput" class="form-control" value="15" min="0" max="23">
-                                </div>
-                                <div class="col-4">
-                                    <label class="form-label fw-semibold">Day of Week:</label>
-                                    <select id="weekdayInput" class="form-select">
-                                        <option value="0">Monday</option>
-                                        <option value="1">Tuesday</option>
-                                        <option value="2" selected>Wednesday</option>
-                                        <option value="3">Thursday</option>
-                                        <option value="4">Friday</option>
-                                        <option value="5">Saturday</option>
-                                        <option value="6">Sunday</option>
-                                    </select>
-                                </div>
-                                <div class="col-4">
-                                    <label class="form-label fw-semibold">Last Action:</label>
-                                    <select id="eventInput" class="form-select">
-                                        <option value="view">View</option>
-                                        <option value="addtocart" selected>AddToCart</option>
-                                        <option value="transaction">Purchase</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <button class="btn btn-primary w-100 fw-bold" onclick="runInference()">Generate Top-10 Recommendations</button>
-
-                            <!-- Dynamic Gating Visualization -->
-                            <div id="gateVisual" class="mt-4 p-3 border rounded bg-light" style="display:none;">
-                                <div class="d-flex justify-content-between small fw-bold">
-                                    <span class="text-primary">Sequential History (<span id="seqPct">50%</span>)</span>
-                                    <span class="text-warning">Contextual Features (<span id="ctxPct">50%</span>)</span>
-                                </div>
-                                <div class="gate-meter">
-                                    <div id="meterSeq" class="gate-seq" style="width: 50%;"></div>
-                                    <div id="meterCtx" class="gate-ctx" style="width: 50%;"></div>
-                                </div>
-                                <small class="text-muted d-block text-center mt-1">Convex Adaptive Gate Weight: <i>h_f = g &odot; h_s + (1 - g) &odot; h_c</i> (Latency: <span id="latVal">0</span> ms)</small>
-                            </div>
-
-                            <div id="recsContainer" class="mt-3"></div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Right Column: Operations (Inventory & Caching) -->
-                <div class="col-lg-6">
-                    <!-- Inventory Management Card -->
-                    <div class="card">
-                        <div class="card-header d-flex justify-content-between align-items-center">
-                            <span>Warehouse Inventory Intelligence</span>
-                            <span class="badge bg-danger">Service: ROP & Safety Stock</span>
-                        </div>
-                        <div class="card-body">
-                            <div id="invSummary" class="row text-center mb-3">
-                                <div class="col-4 p-2 border-end"><h5 id="highRiskCount" class="text-danger mb-0">...</h5><small class="text-muted">High Risk</small></div>
-                                <div class="col-4 p-2 border-end"><h5 id="medRiskCount" class="text-warning mb-0">...</h5><small class="text-muted">Medium Risk</small></div>
-                                <div class="col-4 p-2"><h5 id="unitsCount" class="text-primary mb-0">...</h5><small class="text-muted">Units to Order</small></div>
-                            </div>
-                            <h6 class="fw-bold mt-3">Critical Reorder Queue (Top Demand Products at Risk):</h6>
-                            <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
-                                <table class="table table-sm table-hover align-middle">
-                                    <thead class="table-light">
-                                        <tr>
-                                            <th>Item ID</th>
-                                            <th>Stock</th>
-                                            <th>Safety Stock</th>
-                                            <th>ROP</th>
-                                            <th>Replenish</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="invTableBody">
-                                        <tr><td colspan="5" class="text-center text-muted">Loading inventory audit...</td></tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Predictive Caching Card -->
-                    <div class="card">
-                        <div class="card-header d-flex justify-content-between align-items-center">
-                            <span>Redis Predictive Caching Simulator</span>
-                            <span class="badge bg-success">Strategy: Demand Preload vs LRU</span>
-                        </div>
-                        <div class="card-body">
-                            <div class="table-responsive">
-                                <table class="table table-bordered text-center align-middle mb-0">
-                                    <thead class="table-light">
-                                        <tr>
-                                            <th>Cache Capacity</th>
-                                            <th>Standard LRU</th>
-                                            <th>Predictive + LRU</th>
-                                            <th>Hit Gain</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="cacheTableBody">
-                                        <tr><td colspan="4" class="text-muted">Loading caching benchmarks...</td></tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <script>
-            let sampleUsers = [];
-
-            window.onload = function() {
-                loadSamples();
-                loadInventory();
-                loadCaching();
-            };
-
-            function loadSamples() {
-                fetch('/api/sample-users')
-                    .then(res => res.json())
-                    .then(data => {
-                        sampleUsers = data;
-                        const sel = document.getElementById('sampleUserSelect');
-                        sel.innerHTML = '<option value="">-- Choose User Profile --</option>';
-                        data.forEach((u, idx) => {
-                            const preview = u.preview_summary ? ` | ${u.preview_summary}` : '';
-                            sel.innerHTML += `<option value="${idx}">User #${u.visitorid} (${u.sequence_length} items)${preview}</option>`;
-                        });
-                    });
-            }
-
-            function loadSelectedUser() {
-                const idx = document.getElementById('sampleUserSelect').value;
-                if (idx === "") return;
-                const u = sampleUsers[idx];
-                document.getElementById('seqInput').value = u.items.join(', ');
-                runInference();
-            }
-
-            function runInference() {
-                const rawSeq = document.getElementById('seqInput').value.split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n));
-                const hour = parseInt(document.getElementById('hourInput').value) || 12;
-                const weekday = parseInt(document.getElementById('weekdayInput').value) || 2;
-                const event = document.getElementById('eventInput').value || 'view';
-
-                const payload = {
-                    item_ids: rawSeq,
-                    hours: new Array(rawSeq.length).fill(hour),
-                    weekdays: new Array(rawSeq.length).fill(weekday),
-                    events: new Array(rawSeq.length).fill(event),
-                    k: 10
-                };
-
-                fetch('/api/recommend', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify(payload)
-                })
-                .then(res => res.json())
-                .then(data => {
-                    // Update Gating visual
-                    document.getElementById('gateVisual').style.display = 'block';
-                    const seqP = Math.round(data.sequential_weight * 100);
-                    const ctxP = 100 - seqP;
-                    document.getElementById('seqPct').innerText = seqP + '%';
-                    document.getElementById('ctxPct').innerText = ctxP + '%';
-                    document.getElementById('meterSeq').style.width = seqP + '%';
-                    document.getElementById('meterCtx').style.width = ctxP + '%';
-                    document.getElementById('latVal').innerText = data.latency_ms;
-
-                    // Render recommendations
-                    let html = '<div class="list-group">';
-                    data.recommendations.forEach(r => {
-                        const badgeClass = r.recommendation_type.includes('Repeat') ? 'badge-repeat' : 'badge-novel';
-                        const velText = r.demand_velocity_7d ? `<span class="badge bg-secondary ms-1">7d Vel: ${r.demand_velocity_7d}</span>` : '';
-                        html += `
-                            <div class="list-group-item d-flex justify-content-between align-items-center py-2">
-                                <div>
-                                    <span class="fs-5 me-2">${r.icon || '📦'}</span>
-                                    <span class="fw-bold me-1">#${r.rank}</span>
-                                    <span class="fw-bold text-dark">${r.name || ('Item ' + r.raw_item_id)}</span>
-                                    <span class="badge bg-light text-dark border ms-2">${r.category || 'General'}</span>
-                                    <span class="text-success fw-bold ms-2">$${r.price_usd ? r.price_usd.toFixed(2) : '--'}</span>
-                                    <small class="text-muted ms-2">(ID: ${r.raw_item_id})</small>
-                                    ${velText}
-                                </div>
-                                <div class="text-end">
-                                    <span class="badge ${badgeClass} me-2">${r.recommendation_type}</span>
-                                    <small class="text-muted fw-bold">Score: ${r.score}</small>
-                                </div>
-                            </div>
-                        `;
-                    });
-                    html += '</div>';
-                    document.getElementById('recsContainer').innerHTML = html;
-                });
-            }
-
-            function loadInventory() {
-                fetch('/api/inventory?limit=10')
-                    .then(res => res.json())
-                    .then(data => {
-                        if (!data.summary) return;
-                        document.getElementById('highRiskCount').innerText = data.summary.high_risk_count.toLocaleString();
-                        document.getElementById('medRiskCount').innerText = data.summary.medium_risk_count.toLocaleString();
-                        document.getElementById('unitsCount').innerText = data.summary.total_units_to_replenish.toLocaleString();
-
-                        let rows = '';
-                        data.critical_queue.forEach(item => {
-                            const nameText = item.name ? `${item.icon || '📦'} <b>${item.name}</b> <small class="text-muted">(${item.item_id})</small>` : item.item_id;
-                            rows += `
-                                <tr>
-                                    <td>${nameText}</td>
-                                    <td class="text-danger fw-bold">${item.current_stock}</td>
-                                    <td>${item.safety_stock}</td>
-                                    <td>${item.reorder_point}</td>
-                                    <td><span class="badge bg-danger">+${item.suggested_replenishment_qty}</span></td>
-                                </tr>
-                            `;
-                        });
-                        document.getElementById('invTableBody').innerHTML = rows;
-                    });
-            }
-
-            function loadCaching() {
-                fetch('/api/caching')
-                    .then(res => res.json())
-                    .then(data => {
-                        if (!data.benchmarks) return;
-                        let rows = '';
-                        data.benchmarks.forEach(b => {
-                            const lruPct = (b.lru.hit_ratio * 100).toFixed(2);
-                            const predPct = (b.predictive.hit_ratio * 100).toFixed(2);
-                            const gain = (b.absolute_hit_rate_gain * 100).toFixed(2);
-                            rows += `
-                                <tr>
-                                    <td class="fw-bold">${b.capacity} keys</td>
-                                    <td class="text-muted">${lruPct}%</td>
-                                    <td class="text-success fw-bold">${predPct}%</td>
-                                    <td><span class="badge bg-success">+${gain}%</span></td>
-                                </tr>
-                            `;
-                        });
-                        document.getElementById('cacheTableBody').innerHTML = rows;
-                    });
-            }
-        </script>
-    </body>
-    </html>
-    """
+    html_content = DASHBOARD_HTML_FILE.read_text(encoding="utf-8")
     return HTMLResponse(content=html_content)
 
 
