@@ -189,3 +189,4 @@ if __name__ == "__main__":
     for sid in [4616, 1239, 4829, 285026, 460429]:
         p = get_product_details(sid)
         print(f"  ID {sid:<7} -> {p['icon']} {p['name']} | Cat: {p['category']} | Price: ${p['price_usd']}")
+

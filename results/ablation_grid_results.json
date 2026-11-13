@@ -1,0 +1,81 @@
+{
+  "config": {
+    "variants": [
+      "fixed"
+    ],
+    "seeds": [
+      42,
+      43
+    ],
+    "epochs": 1,
+    "batch_size": 32,
+    "lr": 0.0005,
+    "num_threads": 8,
+    "eval_split": "validation"
+  },
+  "raw_results": [
+    {
+      "variant": "fixed",
+      "seed": 42,
+      "checkpoint": "G:\\New folder\\models\\adaptive_sasrec_fixed_seed42.pt",
+      "epochs": 1,
+      "final_loss": 0.6558954238891601,
+      "eval_split": "validation",
+      "repeat_aware": {
+        "users": 151,
+        "hits": 4,
+        "recall": 0.026490066225165563,
+        "ndcg": 0.015860527572493434,
+        "hit_rate": 0.026490066225165563
+      },
+      "novel_item": {
+        "users": 80,
+        "hits": 0,
+        "recall": 0.0,
+        "ndcg": 0.0,
+        "hit_rate": 0.0
+      }
+    },
+    {
+      "variant": "fixed",
+      "seed": 43,
+      "checkpoint": "G:\\New folder\\models\\adaptive_sasrec_fixed_seed43.pt",
+      "epochs": 1,
+      "final_loss": 0.6611154918670654,
+      "eval_split": "validation",
+      "repeat_aware": {
+        "users": 151,
+        "hits": 2,
+        "recall": 0.013245033112582781,
+        "ndcg": 0.0108008593307655,
+        "hit_rate": 0.013245033112582781
+      },
+      "novel_item": {
+        "users": 80,
+        "hits": 0,
+        "recall": 0.0,
+        "ndcg": 0.0,
+        "hit_rate": 0.0
+      }
+    }
+  ],
+  "aggregated_summary": {
+    "fixed": {
+      "num_seeds": 2,
+      "seeds": [
+        42,
+        43
+      ],
+      "repeat_recall_mean": 0.019867549668874173,
+      "repeat_recall_std": 0.006622516556291391,
+      "repeat_ndcg_mean": 0.013330693451629468,
+      "repeat_ndcg_std": 0.002529834120863967,
+      "novel_recall_mean": 0.0,
+      "novel_recall_std": 0.0,
+      "novel_ndcg_mean": 0.0,
+      "novel_ndcg_std": 0.0,
+      "loss_mean": 0.6585054578781128,
+      "loss_std": 0.0026100339889526536
+    }
+  }
+}
