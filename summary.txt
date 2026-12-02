@@ -1288,3 +1288,29 @@ Implemented Modules:
 3. Interactive CLI Inspection Utility (`recommendation/show_product_names.py`):
    - Command: `python recommendation/show_product_names.py --items 4616 1239 4829 --hour 20 --weekday 5`
    - Real-time display of user browsing history, gating balance, and Top-K recommendations with titles and prices.
+
+
+37. DASHBOARD UI REDESIGN, CATALOG BROWSER & FULL 235,061-ITEM ID MAPPING AUDIT (14 NOV – 02 DEC 2026)
+====================================================================================================
+
+1. Modern Dashboard UI Redesign (`backend/dashboard.html` & `backend/app.py`):
+   - Extracted inline HTML out of `backend/app.py` into standalone `backend/dashboard.html`.
+   - Replaced Bootstrap with a custom modern CSS design system (Inter typography, CSS custom properties, sticky gradient header with live clock, always-visible model performance banner showing 75.38% HitRate@10 / 0.6402 NDCG@10 / 90.51% decision accuracy, responsive 2-column grid).
+   - Recommendation cards styled with gold/silver/bronze rank badges, product icons, category/ID/type/velocity chips, prices, scores, and an animated convex adaptive gate meter bar.
+   - Added **Product Catalog Browser** panel (`searchCatalog()`) supporting lookup by raw RetailRocket item ID, internal model index (`idx:<number>` or `#<number>`), product name, brand, category, or RetailRocket `categoryid`, with paginated results (`25/page`) and click-to-append ID into the recommendation input.
+
+2. Full 235,061-Item Dataset ID & Category Alignment (`data/product_catalog.py`):
+   - Upgraded `build_catalog_cache(limit=None)` from a 10,000-item partial cache to **all 235,061** items in `data/processed/item_mapping.json` (100% of unique item IDs in `data/raw/events.csv`).
+   - Parsed `data/raw/category_tree.csv` (1,669 tree nodes, 25 root categories) and `data/raw/item_properties_part1.csv` + `part2.csv`, matching real RetailRocket `categoryid` values for **185,246 / 235,061** dataset items so items in the same dataset category deterministically map into the same e-commerce category.
+   - Cached full metadata (`raw_item_id`, `internal_idx`, `dataset_category_id`, `dataset_root_category_id`, `in_dataset`, `name`, `brand`, `category`, `icon`, `price_usd`, `color`) in `data/processed/product_catalog.json` and loaded it in memory via `load_catalog_cache()` for O(1) lookups.
+
+3. Critical Backend ID-Mapping Fixes (`backend/app.py` & `recommendation/show_product_names.py`):
+   - Fixed `/api/sample-users`: `sequences.jsonl` stores 1-indexed `internal_idx` (`1..235061`); converted `train_items[-5:]`, `validation_item`, and `test_item` back to true `raw_item_id` via `state["idx_to_item"]` instead of exposing internal indices as raw IDs.
+   - Fixed `/api/recommend`: removed the unsafe fallback (`raw_id if 1 <= raw_id <= num_items else 1`) that collided unknown raw IDs with unrelated internal indices. Now validates strictly against `item_to_idx`, returns `valid_input_item_ids` + `unknown_item_ids` (surfacing a UI warning banner for skipped IDs), and raises HTTP 400 when zero valid dataset IDs are provided.
+   - Added `GET /api/catalog`: supports exact raw ID lookup, `idx:<n>`/`#<n>` internal-index lookup, substring search, and pagination across all 235,061 dataset items (honestly reporting non-dataset IDs instead of synthesizing false dataset matches).
+   - Updated default `--items` in `recommendation/show_product_names.py` and `dashboard.html` sequence input to valid dataset IDs (`57602, 13071, 142765, 5501`).
+
+4. End-to-End Verification (02 December 2026):
+   - `tests/test_backend.py`: all 5 API & dashboard HTML tests pass.
+   - Verified 1-to-1 bijection across all 235,061 items (`item_mapping.json` == `product_catalog.json`), sample-user raw-ID decoding, `/api/catalog` exact/index/text queries, and `/api/recommend` unknown-ID rejection.
+   - `recommendation/show_product_names.py`: executed successfully end-to-end (18.43ms inference latency, 87.5% sequential / 12.5% contextual gate balance).

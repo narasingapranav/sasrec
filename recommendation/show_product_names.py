@@ -17,7 +17,7 @@ from data.product_catalog import get_product_details
 
 def main():
     parser = argparse.ArgumentParser(description="Inspect Real Product Names and Recommendations")
-    parser.add_argument("--items", nargs="+", type=int, default=[4616, 1239, 4829],
+    parser.add_argument("--items", nargs="+", type=int, default=[57602, 13071, 142765, 5501],
                         help="List of raw item IDs in the user's browsing history")
     parser.add_argument("--k", type=int, default=5, help="Number of recommendations to return")
     parser.add_argument("--hour", type=int, default=20, help="Hour of interaction (0-23)")

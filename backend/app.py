@@ -27,7 +27,7 @@ from recommendation.adaptive_fusion import AdaptiveContextSASRec
 from recommendation.evaluate_adaptive import prepare_sequences
 from inventory.inventory_manager import assess_stockout_risk, InventoryPolicy
 from caching.cache_simulator import PredictiveCacheSimulator
-from data.product_catalog import get_product_details
+from data.product_catalog import get_product_details, load_catalog_cache, get_sorted_catalog_items
 
 # Paths
 CHECKPOINT_PATH = ROOT / "models" / "adaptive_sasrec_adaptive.pt"
@@ -80,6 +80,11 @@ def startup_event():
             state["idx_to_item"] = {v: int(k) for k, v in item_to_idx.items()}
             state["num_items"] = len(item_to_idx)
             print(f"Loaded item mapping: {state['num_items']:,} products.")
+
+    # 1b. Load Full Pre-built Product Catalog (235,061 items)
+    catalog_cache = load_catalog_cache()
+    if catalog_cache:
+        print(f"Loaded product catalog cache: {len(catalog_cache):,} mapped products.")
 
     # 2. Load Recommendation Model
     if CHECKPOINT_PATH.exists() and state["num_items"] > 0:
@@ -165,6 +170,8 @@ class RecommendResponse(BaseModel):
     contextual_weight: float
     recommendations: List[RecommendItem]
     latency_ms: float
+    valid_input_item_ids: List[int] = Field(default_factory=list)
+    unknown_item_ids: List[int] = Field(default_factory=list)
 
 
 @app.get("/api/health")
@@ -181,19 +188,23 @@ def health_check():
 
 @app.get("/api/sample-users")
 def get_sample_users():
+    idx_to_item = state["idx_to_item"]
     results = []
     for u in state["sample_users"]:
-        raw_items = u["train_items"][-5:]
+        # sequences.jsonl stores 1-indexed internal_idx; map back to true raw RetailRocket item IDs
+        raw_items = [idx_to_item.get(idx, idx) for idx in u["train_items"][-5:]]
         item_objs = [get_product_details(i) for i in raw_items]
         summary_name = " ➔ ".join([f"{p['icon']} {p['brand']} {p['name'].split()[-1]}" for p in item_objs[-3:]])
+        val_idx = u.get("validation_item")
+        test_idx = u.get("test_item")
         results.append({
             "visitorid": u["visitorid"],
             "sequence_length": len(u["train_items"]),
             "items": raw_items,
             "item_details": item_objs,
             "preview_summary": summary_name,
-            "target_validation": u.get("validation_item"),
-            "target_test": u.get("test_item")
+            "target_validation": idx_to_item.get(val_idx, val_idx) if val_idx is not None else None,
+            "target_test": idx_to_item.get(test_idx, test_idx) if test_idx is not None else None,
         })
     return results
 
@@ -206,16 +217,35 @@ def get_recommendations(req: RecommendRequest):
     t0 = time.time()
     model = state["model"]
 
-    # Convert raw items to 1-indexed internal IDs if needed
-    internal_items = []
-    for raw_id in req.item_ids:
-        idx = state["item_to_idx"].get(str(raw_id), raw_id if 1 <= raw_id <= state["num_items"] else 1)
-        internal_items.append(idx)
+    n_req = len(req.item_ids)
+    req_hours = req.hours if req.hours and len(req.hours) == n_req else [12] * n_req
+    req_weekdays = req.weekdays if req.weekdays and len(req.weekdays) == n_req else [2] * n_req
+    req_events = req.events if req.events and len(req.events) == n_req else ["view"] * n_req
 
-    L = len(internal_items)
-    hours = req.hours if req.hours and len(req.hours) == L else [12] * L
-    weekdays = req.weekdays if req.weekdays and len(req.weekdays) == L else [2] * L
-    events = req.events if req.events and len(req.events) == L else ["view"] * L
+    # Strictly convert raw dataset item IDs to 1-indexed internal IDs (never collide raw_id with internal_idx)
+    valid_raw_items = []
+    unknown_raw_items = []
+    internal_items = []
+    hours = []
+    weekdays = []
+    events = []
+
+    for raw_id, h, wd, ev in zip(req.item_ids, req_hours, req_weekdays, req_events):
+        idx = state["item_to_idx"].get(str(raw_id))
+        if idx is None:
+            unknown_raw_items.append(raw_id)
+            continue
+        valid_raw_items.append(raw_id)
+        internal_items.append(idx)
+        hours.append(h)
+        weekdays.append(wd)
+        events.append(ev)
+
+    if not internal_items:
+        raise HTTPException(
+            status_code=400,
+            detail=f"None of the provided item IDs exist in the RetailRocket dataset (235,061 items): {req.item_ids}"
+        )
 
     # Prepare padded tensors
     s_i, s_h, s_w, s_wk, s_e = prepare_sequences(
@@ -279,7 +309,9 @@ def get_recommendations(req: RecommendRequest):
         sequential_weight=seq_weight,
         contextual_weight=ctx_weight,
         recommendations=recs,
-        latency_ms=latency_ms
+        latency_ms=latency_ms,
+        valid_input_item_ids=valid_raw_items,
+        unknown_item_ids=unknown_raw_items,
     )
 
 
@@ -324,46 +356,78 @@ def get_cache_stats():
 # Product Catalog Lookup
 @app.get("/api/catalog")
 def search_catalog(
-    q: str = Query("", description="Search by item ID or product name"),
+    q: str = Query("", description="Search by item ID, idx:<model_idx>, product name, brand, or category"),
     page: int = Query(1, ge=1, description="Page number"),
     per_page: int = Query(25, ge=1, le=100, description="Results per page"),
 ):
-    """Search or browse the product catalog.  Accepts a numeric ID for exact
-    lookup, or a text query for name/category/brand substring search."""
-    results = []
+    """Search or browse the 235,061-item dataset catalog.
+
+    Supports exact raw RetailRocket item ID lookup, model internal index lookup
+    via `idx:<1..235061>` or `#<1..235061>`, or substring search across name,
+    category, and brand.
+    """
     item_to_idx = state.get("item_to_idx", {})
+    idx_to_item = state.get("idx_to_item", {})
+    query = q.strip()
 
-    if q.strip().isdigit():
-        # Exact ID lookup — get_product_details works for any integer
-        raw_id = int(q.strip())
-        details = get_product_details(raw_id)
-        details["in_dataset"] = str(raw_id) in item_to_idx
-        results.append(details)
-        return {"query": q, "page": 1, "per_page": per_page,
-                "total": 1, "results": results}
+    # Lookup by internal model index (e.g. "idx:2760" or "#2760")
+    if query.lower().startswith("idx:") or query.startswith("#"):
+        num_part = query[4:].strip() if query.lower().startswith("idx:") else query[1:].strip()
+        if num_part.isdigit():
+            m_idx = int(num_part)
+            raw_id = idx_to_item.get(m_idx)
+            if raw_id is not None:
+                return {
+                    "query": q, "page": 1, "per_page": per_page,
+                    "total": 1, "results": [get_product_details(raw_id)],
+                }
+        return {
+            "query": q, "page": 1, "per_page": per_page,
+            "total": 0, "results": [],
+            "message": f"Model internal index '{query}' is outside valid range 1..{len(item_to_idx):,}.",
+        }
 
-    # Text search (or empty = browse all)
-    query_lower = q.strip().lower()
-    all_ids = sorted(item_to_idx.keys(), key=lambda k: int(k))
-    matched_ids = []
+    # Exact raw RetailRocket item ID lookup
+    if query.isdigit():
+        raw_id = int(query)
+        if str(raw_id) in item_to_idx:
+            details = get_product_details(raw_id)
+            return {
+                "query": q, "page": 1, "per_page": per_page,
+                "total": 1, "results": [details],
+            }
+        return {
+            "query": q, "page": 1, "per_page": per_page,
+            "total": 0, "results": [],
+            "message": f"Item ID {raw_id} does not exist in the RetailRocket dataset ({len(item_to_idx):,} mapped items).",
+        }
 
-    if query_lower == "":
-        matched_ids = all_ids
+    # Preloaded sorted catalog items for fast browsing / substring search
+    catalog_items = get_sorted_catalog_items()
+    if not catalog_items:
+        all_ids = sorted(item_to_idx.keys(), key=lambda k: int(k))
+        catalog_items = [get_product_details(int(iid)) for iid in all_ids]
+
+    if query == "":
+        matched = catalog_items
     else:
-        for item_str in all_ids:
-            p = get_product_details(int(item_str))
-            if (query_lower in p["name"].lower()
-                    or query_lower in p["category"].lower()
-                    or query_lower in p["brand"].lower()):
-                matched_ids.append(item_str)
+        ql = query.lower()
+        matched = [
+            p for p in catalog_items
+            if (ql in p["name"].lower()
+                or ql in p["category"].lower()
+                or ql in p["brand"].lower()
+                or (p.get("dataset_category_id") is not None and ql == str(p["dataset_category_id"])))
+        ]
 
-    total = len(matched_ids)
+    total = len(matched)
     start = (page - 1) * per_page
-    page_ids = matched_ids[start : start + per_page]
-    results = [get_product_details(int(iid)) for iid in page_ids]
+    results = matched[start : start + per_page]
 
-    return {"query": q, "page": page, "per_page": per_page,
-            "total": total, "results": results}
+    return {
+        "query": q, "page": page, "per_page": per_page,
+        "total": total, "results": results,
+    }
 
 
 # Interactive Web Dashboard

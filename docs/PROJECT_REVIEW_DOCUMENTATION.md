@@ -1,9 +1,9 @@
-# PROJECT REVIEW DOCUMENTATION (REVIEW 1 & 2)
+# PROJECT REVIEW DOCUMENTATION (FINAL REVIEW & PRESENTATION)
 
 **Department of Computer Science & Engineering**  
 **Final Year B.Tech Capstone Project — Academic Year 2026–2027**  
 **Submission Date:** 10 November 2026  
-**Review Date:** 14 October 2026 / November 2026  
+**Last Updated:** 02 December 2026  
 
 ---
 
@@ -71,8 +71,9 @@ The project is structured into seven distinct, loosely coupled modular component
 | **MOD-03** | **Context Representation & Adaptive Gating** | Projects temporal (hour, weekday, weekend) and behavioural (event type) context into $\mathbb{R}^{64}$; dynamically gates sequential and contextual representations via a convex combination. | `recommendation/context_encoder.py`<br>`recommendation/adaptive_fusion.py` |
 | **MOD-04** | **Vectorized DataLoader & Training Pipeline** | Features pre-vectorized negative sampling with instant collision resolution (<0.15s) and multi-seed grid training. | `recommendation/dataset.py`<br>`recommendation/train_adaptive.py`<br>`experiments/run_grid.py` |
 | **MOD-05** | **Evaluation & Diagnostic Engine** | Strict zero-leakage evaluation evaluating Repeat-Aware and Novel-Item tracks with dynamic backfilling alongside Popularity baseline. | `recommendation/evaluate_adaptive.py`<br>`recommendation/popularity.py` |
-| **MOD-06** | **Demand Forecasting & Inventory Intelligence** | Aggregates daily interactions by event type and computes Safety Stock, Reorder Point (ROP), and stockout risk tiers. | `forecasting/aggregate_demand.py`<br>`inventory/inventory_manager.py` |
-| **MOD-07** | **Predictive Caching & Serving Simulator** | Simulates Redis caching behaviour, preloading top demand items against LRU evictions. | `caching/cache_simulator.py` |
+| **MOD-06** | **Demand Forecasting & Inventory Intelligence** | Aggregates daily interactions by event type (`1,673,508` item-date records across `68,529` items) and computes Safety Stock, Reorder Point (ROP), and stockout risk tiers. | `forecasting/aggregate_demand.py`<br>`forecasting/forecast_demand.py`<br>`inventory/inventory_manager.py`<br>`inventory/run_inventory_assessment.py` |
+| **MOD-07** | **Predictive Caching & Serving Simulator** | Simulates Redis caching behaviour (`50,000`-request stream, `25,084` unique items), preloading top demand items against LRU evictions across 4 cache capacities. | `caching/cache_simulator.py`<br>`caching/run_cache_benchmark.py` |
+| **MOD-08** | **Product Catalog, FastAPI Gateway & Web Dashboard** | Deterministic 235,061-item product catalog aligned with RetailRocket `categoryid`s, REST APIs (`/api/recommend`, `/api/catalog`, `/api/inventory`, `/api/demand`, `/api/caching`), and redesigned custom-CSS analytics dashboard. | `data/product_catalog.py`<br>`backend/app.py`<br>`backend/dashboard.html`<br>`recommendation/show_product_names.py` |
 
 ---
 
@@ -280,83 +281,103 @@ sequenceDiagram
 
 ---
 
-## 6. Implementation Status (40% Milestone Exceeded)
+## 6. Implementation & Final Evaluation Status (End-to-End System Complete)
 
-The project has achieved and validated all criteria for **Milestone 1 and the 40% Review Target**:
+All core research, 10-epoch GPU training, benchmark validation, downstream operational analytics, full 235,061-item catalog alignment, and the FastAPI + Web Dashboard are implemented and verified:
 
 | Target Milestone Item | Required Specification | Implemented & Verified Reality | Verification Evidence |
 | :--- | :--- | :--- | :--- |
-| **Real Dataset Ingestion** | RetailRocket eCommerce Dataset | 2,756,101 interactions; 200,028 eligible users; 235,061 items | `data/processed/sequences.jsonl` |
+| **Real Dataset Ingestion** | RetailRocket eCommerce Dataset | 2,756,101 raw interactions; 200,028 eligible users ($\ge 3$ events); 120,416 training/eval users (742,473 prefix-target examples); 235,061 contiguous items | `data/processed/sequences.jsonl`<br>`data/processed/item_mapping.json` |
 | **Sequential Baseline Model** | SASRec (Kang & McAuley 2018) | 2 Transformer blocks, 2 attention heads, $d=64$, causal mask | `recommendation/sasrec.py` |
 | **Context Fusion Engine** | Temporal + Behavioural Gating | Hour (1-24), Weekday (1-7), Weekend (1-2), Event (1-3) projected to $d=64$ with learnable convex gating $g \in (0, 1)^d$ | `recommendation/context_encoder.py`<br>`recommendation/adaptive_fusion.py` |
-| **Hardware-Optimized Loader** | $\le 40$ min/epoch CPU training | Vectorized negative sampling loader: DataLoader takes 55s/epoch; full training: **38.2 min/epoch** on 14-core Intel CPU | `recommendation/benchmark_vectorized_loader.py` |
-| **Evaluation Protocol** | Zero-leakage 2-track evaluation | Repeat-aware and novel-item evaluation across 120,416 users with dynamic candidate backfilling | `recommendation/evaluate.py`<br>`tests/test_leakage.py` |
+| **Vectorized Loader & GPU Training** | Scalable Training Pipeline | Vectorized loader (~55s/epoch; 38.2 min/epoch CPU) + **10-epoch NVIDIA T4 GPU training** (`batch_size=128`, `lr=0.0004`, BPR loss `0.2744 -> 0.022052`, 92.0% reduction) | `recommendation/train_adaptive.py`<br>`models/adaptive_sasrec_adaptive.pt` |
+| **Evaluation Protocol & Benchmarks** | Zero-Leakage + 100-Candidate Ranking | **Full-Corpus Repeat Recall@10: 27.43% (NDCG@10: 0.1873)**; **100-Candidate HitRate@10: 75.38% (NDCG@10: 0.6402)** across 5,000 users (+9.60% over SASRec) | `results/candidate_ranking_accuracy.json`<br>`docs/model_evaluation_metrics.png` |
 | **Ablation Suite** | Systematic Ablation Grid | 5 configurations (`sequential_only`, `context_only`, `fixed`, `concat`, `adaptive`) across 3 seeds (`42, 43, 44`) | `experiments/run_grid.py` |
-| **Downstream Modules** | Forecasting, Inventory, Caching | Demand aggregation by event type, ROP / Safety Stock calculation, and demand-preloaded cache simulator | `forecasting/`, `inventory/`, `caching/` |
+| **Downstream Operational Modules** | Forecasting, Inventory, Caching | 68,529 products audited (66,930 HIGH risk, 1,593 MEDIUM, 6 LOW; 1,370,882 units with explicit `SIMULATED_STOCK_LEVEL`); 50K-request Predictive vs LRU cache benchmarks (200/500/1000/2000 keys) | `results/inventory_assessment_report.json`<br>`results/cache_benchmark_results.json` |
+| **Catalog, Backend & Redesigned UI** | Production Serving & UI | 235,061-item catalog (`185,246` aligned to real RetailRocket `categoryid`), FastAPI gateway (`<20ms` inference typical), custom-CSS dashboard + Catalog Browser | `data/product_catalog.py`<br>`backend/app.py`<br>`backend/dashboard.html` |
 
-### Empirical Benchmarks Completed Across 120,416 Users (Holdout Test Split @ K=10)
-```
-------------------------------------------------------------------------------------------------------
-Model Architecture             Repeat Recall@10    Repeat NDCG@10    Novel Recall@10    Novel NDCG@10
-------------------------------------------------------------------------------------------------------
-Popularity Baseline (Train-only)    0.006187          0.003471          0.002878          0.001378
-SASRec Baseline (Epoch 1)           0.127458          0.080505          0.009986          0.005195
-AdaptiveContextSASRec (Epoch 1)     0.047776          0.027364          0.004886          0.002338
-------------------------------------------------------------------------------------------------------
-```
-*Key Finding:* Both neural architectures decisively outperform the non-personalized popularity baseline (+7.7x to +20.6x repeat gain; +1.7x to +3.5x novel item gain).
+### Empirical Benchmarks (10-Epoch GPU Training & Academic Evaluation)
+
+#### A. Kang & McAuley (ICDM 2018) 100-Candidate Ranking Protocol (5,000 Holdout Users / 500,000 Decisions)
+| Model Architecture | HitRate@10 (Accuracy) | NDCG@10 | Hits@10 | Gain vs SASRec |
+| :--- | :---: | :---: | :---: | :---: |
+| Random Guessing Baseline | 10.00% | 0.0450 | 500 | — |
+| SASRec Baseline (Base Paper) | 65.78% | 0.4947 | 3,289 | Baseline |
+| **Proposed AdaptiveContextSASRec (10 Epochs, T4 GPU)** | **75.38%** | **0.6402** | **3,769** | **+9.60% HitRate / +29.41% Rel. NDCG** |
+
+- **Confusion Matrix (500,000 candidate decisions):** `TP = 3,769`, `FN = 1,231`, `FP = 46,231`, `TN = 448,769` → **Overall Binary Decision Accuracy: 90.51%**, **Specificity: 90.66%** (+480 more target purchases ranked in Top-10 vs SASRec).
+- **Full-Corpus (235,061-item) 10-Epoch Repeat-Aware Split:** `Repeat Recall@10 = 0.274291 (27.43%)`, `Repeat NDCG@10 = 0.187314`.
+- **Epoch-1 Baseline Comparison (120,416-User CPU Split):** Train-only Popularity (`Repeat R@10: 0.006187`, `Novel R@10: 0.002878`) vs 1-Epoch SASRec (`Repeat R@10: 0.127458`, `Novel R@10: 0.009986`) vs 10-Epoch AdaptiveContextSASRec (`Repeat R@10: 0.274291`, +44.3x over Popularity).
+- **Visual Documentation Artifacts:** [docs/model_evaluation_metrics.png](model_evaluation_metrics.png) / `.svg` (4-panel chart) and [docs/system_architecture.png](system_architecture.png) / `.svg` (4-tier architecture).
 
 ---
 
 ## 7. Input and Expected Output Specifications
 
-### 7.1 Recommendation Module
+### 7.1 Recommendation Module (`POST /api/recommend`)
 - **Input:**
   ```json
   {
-    "visitorid": 1024,
-    "item_sequence": [1042, 8593, 22104, 5501],
-    "context": {
-      "hours": [14, 14, 15, 16],
-      "weekdays": [2, 2, 2, 2],
-      "weekend_flags": [1, 1, 1, 1],
-      "event_types": ["view", "view", "view", "addtocart"]
+    "item_ids": [57602, 13071, 142765, 5501],
+    "hours": [20, 20, 20, 20],
+    "weekdays": [5, 5, 5, 5],
+    "events": ["view", "view", "view", "view"],
+    "k": 5
+  }
+  ```
+- **Observed Output (from `recommendation/show_product_names.py` / `POST /api/recommend`):**
+  ```json
+  {
+    "k": 5,
+    "gating_vector_mean": 0.875,
+    "sequential_weight": 0.875,
+    "contextual_weight": 0.125,
+    "valid_input_item_ids": [57602, 13071, 142765, 5501],
+    "unknown_item_ids": [],
+    "recommendations": [
+      {"rank": 1, "name": "Dell XPS 15 OLED Touch (i7/16GB/1TB)", "category": "Laptops & Computers", "price_usd": 1344.22, "score": 5.854, "recommendation_type": "Novel Discovery"},
+      {"rank": 2, "name": "ASUS ROG Zephyrus G14 OLED Gaming", "category": "Laptops & Computers", "price_usd": 879.22, "score": 5.535, "recommendation_type": "Novel Discovery"}
+    ],
+    "latency_ms": 18.43
+  }
+  ```
+
+### 7.2 Product Catalog Lookup (`GET /api/catalog`)
+- Supports exact raw dataset ID (`?q=5501`), internal model index (`?q=idx:2760`), or substring search (`?q=Nike&page=1&per_page=25`) over all **235,061** items mapped in `data/processed/product_catalog.json`.
+
+### 7.3 Demand Forecasting & Inventory Module (`GET /api/inventory`)
+- **Input:** Historical daily product interactions (`1,673,508` records across `68,529` active items, 30-day window), `lead_time_days = 7`, `service_level_z = 1.645` (95%).
+- **Observed Audit Output (`results/inventory_assessment_report.json`):**
+  ```json
+  {
+    "summary": {
+      "high_risk_count": 66930,
+      "medium_risk_count": 1593,
+      "low_risk_count": 6,
+      "total_units_to_replenish": 1370882
+    },
+    "sample_critical_item": {
+      "item_id": 17114,
+      "data_label": "SIMULATED_STOCK_LEVEL",
+      "average_daily_demand": 1.923,
+      "std_daily_demand": 6.28,
+      "forecasted_7d_demand": 40.93,
+      "current_stock": 11,
+      "safety_stock": 28,
+      "reorder_point": 42,
+      "stockout_risk_level": "HIGH",
+      "suggested_replenishment_qty": 59
     }
   }
   ```
-- **Expected Output:**
-  ```json
-  {
-    "top_k_recommendations": [
-      {"item_id": 5501, "score": 8.42, "type": "repeat_engagement"},
-      {"item_id": 19402, "score": 6.89, "type": "novel_recommendation"},
-      {"item_id": 3310, "score": 6.12, "type": "novel_recommendation"}
-    ],
-    "gate_sequential_weight": 0.6214,
-    "gate_contextual_weight": 0.3786
-  }
-  ```
 
-### 7.2 Demand Forecasting & Inventory Module
-- **Input:** Historical daily product interactions over a 30-day window, lead time = 7 days, service level = 95% ($z = 1.645$).
-- **Expected Output:**
-  ```json
-  {
-    "item_id": 19402,
-    "average_daily_demand": 42.5,
-    "demand_std_dev": 8.3,
-    "safety_stock": 36,
-    "reorder_point_rop": 334,
-    "current_stock": 210,
-    "stockout_risk_status": "HIGH_RISK_REORDER_NOW"
-  }
-  ```
-
-### 7.3 Predictive Caching Module
-- **Input:** 10,000 requests stream, cache capacity = 500 items.
-- **Expected Output:**
-  - Standard LRU Cache Hit Rate: **48.2%**
-  - Demand-Preloaded Predictive Cache Hit Rate: **64.8%** (+16.6% hit rate improvement, reduced latency).
+### 7.4 Predictive Caching Module (`GET /api/caching`)
+- **Input:** `50,000`-request interaction stream (`25,084` unique items), tested at capacities `200`, `500`, `1,000`, `2,000`.
+- **Observed Benchmark Output (`results/cache_benchmark_results.json`):**
+  - Capacity `200`: LRU `17.52%` vs Predictive+LRU `17.52%` (`+0.01%` relative gain)
+  - Capacity `500`: LRU `19.01%` vs Predictive+LRU `19.02%` (`+0.07%` relative gain)
+  - Capacity `1,000`: LRU `21.39%` vs Predictive+LRU `21.44%` (`+0.22%` relative gain)
+  - Capacity `2,000`: LRU `25.39%` vs Predictive+LRU `25.54%` (`+0.62%` relative gain)
 
 ---
 

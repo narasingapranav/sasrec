@@ -994,8 +994,8 @@
       <div class="card-body">
         <div style="display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap; align-items:flex-end;">
           <div class="field" style="flex:1; min-width:220px; margin-bottom:0;">
-            <label>Search by Item ID, Product Name, Brand, or Category</label>
-            <input type="text" id="catalogSearch" placeholder="e.g.  4616  ·  iPhone  ·  Nike  ·  Laptops" onkeydown="if(event.key==='Enter') searchCatalog(1)">
+            <label>Search by Item ID, idx:&lt;ModelIdx&gt;, Product Name, Brand, or Category</label>
+            <input type="text" id="catalogSearch" placeholder="e.g.  5501  ·  idx:2760  ·  iPhone  ·  Nike  ·  Laptops" onkeydown="if(event.key==='Enter') searchCatalog(1)">
           </div>
           <button class="btn-primary" style="width:auto; padding:8px 24px; flex-shrink:0;" onclick="searchCatalog(1)">
             🔍 Search
@@ -1030,6 +1030,7 @@
       loadSamples();
       loadInventory();
       loadCaching();
+      searchCatalog(1);
     };
 
     /* ── Sample users ────────────────────────────────────────────── */
@@ -1087,7 +1088,11 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       })
-        .then(res => res.json())
+        .then(async res => {
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+          return data;
+        })
         .then(data => {
           // Gate meter
           const gv = document.getElementById('gateVisual');
@@ -1103,6 +1108,12 @@
           // Render recommendation cards
           const container = document.getElementById('recsContainer');
           container.innerHTML = '';
+          if (data.unknown_item_ids && data.unknown_item_ids.length > 0) {
+            const warn = document.createElement('div');
+            warn.style.cssText = 'background:var(--warning-light);color:var(--warning);border-radius:var(--radius-sm);padding:8px 12px;font-size:12px;font-weight:500;';
+            warn.textContent = `⚠ Skipped IDs not in dataset: ${data.unknown_item_ids.join(', ')}`;
+            container.appendChild(warn);
+          }
           data.recommendations.forEach(r => {
             const rankClass = r.rank === 1 ? 'rank-1' : r.rank === 2 ? 'rank-2' : r.rank === 3 ? 'rank-3' : 'rank-n';
             const typeChip = r.recommendation_type && r.recommendation_type.includes('Repeat')
@@ -1223,7 +1234,8 @@
             data.total.toLocaleString() + (data.total === 1 ? ' product' : ' products');
 
           if (data.results.length === 0) {
-            container.innerHTML = '<div class="state-cell" style="padding:18px 0">No products found</div>';
+            const msg = data.message || 'No products found matching your query.';
+            container.innerHTML = `<div class="state-cell" style="padding:18px 0">${msg}</div>`;
             return;
           }
 
@@ -1231,13 +1243,22 @@
           const grid = document.createElement('div');
           grid.className = 'cat-grid';
           data.results.forEach(p => {
-            const datasetChip = p.in_dataset === false
-              ? '<span class="chip" style="background:#fee2e2;color:#dc2626">Not in dataset</span>'
-              : p.in_dataset === true
-                ? '<span class="chip" style="background:#d1fae5;color:#065f46">In dataset</span>'
-                : '';
+            const idxChip = p.internal_idx != null
+              ? `<span class="chip" style="background:#f1f5f9;color:#475569">Idx: #${p.internal_idx}</span>`
+              : '';
+            const dsCatChip = p.dataset_category_id != null
+              ? `<span class="chip" style="background:#fef3c7;color:#92400e">CatID: ${p.dataset_category_id}</span>`
+              : '';
             const el = document.createElement('div');
             el.className = 'cat-item';
+            el.style.cursor = 'pointer';
+            el.title = 'Click to append this Item ID to the Recommendation Sequence input';
+            el.onclick = () => {
+              const inp = document.getElementById('seqInput');
+              const cur = inp.value.trim();
+              inp.value = cur ? `${cur}, ${p.raw_item_id}` : `${p.raw_item_id}`;
+              inp.focus();
+            };
             el.innerHTML = `
               <span class="ci-icon">${p.icon || '📦'}</span>
               <div class="ci-body">
@@ -1245,7 +1266,8 @@
                 <div class="ci-meta">
                   <span class="chip chip-cat">${p.category}</span>
                   <span class="chip chip-id">ID: ${p.raw_item_id}</span>
-                  ${datasetChip}
+                  ${idxChip}
+                  ${dsCatChip}
                 </div>
               </div>
               <span class="ci-price">$${p.price_usd.toFixed(2)}</span>
