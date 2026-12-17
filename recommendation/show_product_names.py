@@ -1,8 +1,4 @@
-"""CLI Demo Utility to show Product Recommendations with Real Product Names.
-
-Allows the user or reviewer to test any sequence of item IDs and view real
-names, categories, prices, icons, and adaptive gating weights.
-"""
+"""Inspect anonymized RetailRocket items and their next-item rankings."""
 
 import argparse
 import sys
@@ -16,7 +12,7 @@ from data.product_catalog import get_product_details
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Inspect Real Product Names and Recommendations")
+    parser = argparse.ArgumentParser(description="Inspect RetailRocket IDs and Recommendations")
     parser.add_argument("--items", nargs="+", type=int, default=[57602, 13071, 142765, 5501],
                         help="List of raw item IDs in the user's browsing history")
     parser.add_argument("--k", type=int, default=5, help="Number of recommendations to return")
@@ -26,6 +22,7 @@ def main():
     args = parser.parse_args()
 
     startup_event()
+    print("Illustrative demo names based on anonymized category IDs.")
 
     print("\n" + "=" * 85)
     print(" 🛒 E-COMMERCE ADAPTIVE RECOMMENDATION ENGINE — PRODUCT CATALOG DEMO")
@@ -34,7 +31,7 @@ def main():
     print("\n📦 User's Recent Browsing History:")
     for idx, iid in enumerate(args.items, 1):
         p = get_product_details(iid)
-        print(f"  [{idx}] {p['icon']} {p['name']:<42} | Category: {p['category']:<26} | Price: ${p['price_usd']:>7.2f}  (ID: {iid})")
+        print(f"  [{idx}] {p['icon']} {p['name']:<42} | {p['category']:<26}")
 
     print(f"\n⏰ Contextual Signals: Hour = {args.hour}:00 | Day = Weekday #{args.weekday} | Event = '{args.event}'")
 
@@ -58,7 +55,7 @@ def main():
     print("-" * 85)
     for r in data.recommendations:
         vel_str = f" | 7d Vel: {r.demand_velocity_7d}" if r.demand_velocity_7d else ""
-        print(f"  #{r.rank:<2} {r.icon} {r.name:<40} | {r.category:<25} | ${r.price_usd:>7.2f} | Score: {r.score:>6.3f} [{r.recommendation_type}]{vel_str}")
+        print(f"  #{r.rank:<2} {r.icon} {r.name:<40} | {r.category:<25} | Score: {r.score:>6.3f} [{r.recommendation_type}]{vel_str}")
     print("-" * 85 + "\n")
 
 

@@ -12,6 +12,7 @@ from backend.app import (
     get_inventory_alerts,
     get_demand_forecasts,
     get_cache_stats,
+    search_catalog,
     serve_dashboard
 )
 
@@ -24,6 +25,23 @@ def test_backend_services():
     req = RecommendRequest(item_ids=[1042, 8593, 22104, 5501], k=5)
     rec_res = get_recommendations(req)
     assert len(rec_res.recommendations) == 5
+    for rec in rec_res.recommendations:
+        assert rec.name == search_catalog(str(rec.raw_item_id), 1, 1)["results"][0]["name"]
+        assert rec.price_usd is None and rec.brand is None
+    item = search_catalog("3", 1, 1)["results"][0]
+    assert item["demo_department"] == "Audio"
+    assert item["icon"] == "🎧"
+    assert search_catalog("5501", 1, 1)["results"][0]["icon"] == "📦"
+    assert "Wireless Headphones" in item["name"]
+    assert search_catalog("headphones", 1, 1)["results"][0] == item
+    assert search_catalog("4", 1, 1)["results"][0]["demo_department"] == "Audio"
+    assert search_catalog("5501", 1, 1)["results"][0]["name"] == "Item 5501"
+    assert item["category"] == "Category 1171"
+    assert item["dataset_root_category_id"] == 1532
+    assert search_catalog("cat:1171", 1, 1)["results"][0] == item
+    assert search_catalog("root:1532", 1, 1)["results"][0] == item
+    assert search_catalog("5501", 1, 1)["results"][0]["category"] == "Category unknown"
+    assert search_catalog("Nike", 1, 1)["total"] == 0
     assert rec_res.gating_vector_mean > 0.0
     assert rec_res.sequential_weight > 0.0
     assert rec_res.contextual_weight > 0.0

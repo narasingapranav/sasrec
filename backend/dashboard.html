@@ -546,12 +546,6 @@
       flex-shrink: 0;
     }
 
-    .rec-price {
-      font-weight: 700;
-      font-size: 13px;
-      color: var(--success);
-    }
-
     .rec-score {
       font-size: 10.5px;
       color: var(--text-muted);
@@ -744,7 +738,6 @@
     .cat-item .ci-body { flex: 1; min-width: 0; }
     .cat-item .ci-name { font-weight: 600; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cat-item .ci-meta { display: flex; align-items: center; gap: 5px; margin-top: 3px; flex-wrap: wrap; }
-    .cat-item .ci-price { font-weight: 700; font-size: 13px; color: var(--success); flex-shrink: 0; }
     .pg-btn {
       padding: 5px 12px; border-radius: var(--radius-sm);
       border: 1.5px solid var(--border); background: var(--surface);
@@ -827,10 +820,11 @@
             <span class="card-icon icon-indigo">🎯</span>
             Interactive Next-Item Recommendation
           </div>
-          <span class="pill pill-indigo">AdaptiveContextSASRec</span>
+          <span class="pill pill-indigo" id="modelLabel">AdaptiveContextSASRec</span>
         </div>
         <div class="card-body">
 
+          <p class="pg-info" style="margin-bottom:12px">Demo names follow the RetailRocket category tree. Only numeric IDs identify the original products.</p>
           <!-- User select -->
           <div class="field">
             <label>Sample User Interaction Session</label>
@@ -841,8 +835,9 @@
 
           <!-- Sequence -->
           <div class="field">
-            <label>Recent Product IDs in Sequence (comma-separated)</label>
-            <input type="text" id="seqInput" value="57602, 13071, 142765, 5501">
+            <label for="seqInput">Raw product IDs, oldest to newest</label>
+            <input type="text" id="seqInput" placeholder="Click catalog products or type IDs separated by commas" autocomplete="off" oninput="resetPrediction()">
+            <button type="button" class="pg-btn" style="margin-top:8px" onclick="clearHistory()">Clear history</button>
           </div>
 
           <!-- Context row -->
@@ -866,8 +861,8 @@
             <div class="field" style="margin-bottom:0">
               <label>Last Action</label>
               <select id="eventInput">
-                <option value="view">View</option>
-                <option value="addtocart" selected>Add to Cart</option>
+                <option value="view" selected>View</option>
+                <option value="addtocart">Add to Cart</option>
                 <option value="transaction">Purchase</option>
               </select>
             </div>
@@ -879,6 +874,7 @@
             <span id="btnLabel">Generate Top-10 Recommendations</span>
           </button>
 
+          <p class="pg-info" id="predictionStatus" role="status" style="overflow-wrap:anywhere;margin-top:10px"></p>
           <!-- Gate meter -->
           <div class="gate-panel" id="gateVisual">
             <div class="gate-labels">
@@ -994,13 +990,15 @@
       <div class="card-body">
         <div style="display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap; align-items:flex-end;">
           <div class="field" style="flex:1; min-width:220px; margin-bottom:0;">
-            <label>Search by Item ID, idx:&lt;ModelIdx&gt;, Product Name, Brand, or Category</label>
-            <input type="text" id="catalogSearch" placeholder="e.g.  5501  ·  idx:2760  ·  iPhone  ·  Nike  ·  Laptops" onkeydown="if(event.key==='Enter') searchCatalog(1)">
+            <label>Search by demo name, department, item ID, model index, category or root</label>
+            <input type="text" id="catalogSearch" placeholder="Headphones / Audio / 5501 / idx:2760 / cat:1171 / root:1532" onkeydown="if(event.key==='Enter') searchCatalog(1)">
           </div>
           <button class="btn-primary" style="width:auto; padding:8px 24px; flex-shrink:0;" onclick="searchCatalog(1)">
             🔍 Search
           </button>
         </div>
+        <p class="pg-info">Click a product to add its raw ID and predict the next interaction. Names and departments are illustrative. Unclassified items keep their IDs. Categories use the latest recorded IDs. Counts cover the full raw event log.</p>
+        <a href="#seqInput" id="catalogStatus" class="pg-info" style="display:block;margin:8px 0" aria-live="polite"></a>
         <div id="catalogResults" style="min-height:60px;"></div>
         <div id="catalogPagination" style="display:flex; justify-content:center; align-items:center; gap:10px; margin-top:12px;"></div>
       </div>
@@ -1027,6 +1025,9 @@
     let sampleUsers = [];
 
     window.onload = function () {
+      for (const id of ['hourInput', 'weekdayInput', 'eventInput']) {
+        document.getElementById(id).oninput = () => resetPrediction(false);
+      }
       loadSamples();
       loadInventory();
       loadCaching();
@@ -1053,18 +1054,51 @@
 
     function loadSelectedUser() {
       const idx = document.getElementById('sampleUserSelect').value;
-      if (idx === '') return;
+      if (idx === '') return clearHistory();
       const u = sampleUsers[idx];
       document.getElementById('seqInput').value = u.items.join(', ');
+      document.getElementById('hourInput').value = u.hour;
+      document.getElementById('weekdayInput').value = u.weekday;
+      document.getElementById('eventInput').value = u.event;
       runInference();
     }
 
     /* ── Inference ───────────────────────────────────────────────── */
+    let predictionVersion = 0;
+    function predictionStatus(message) {
+      document.getElementById('predictionStatus').textContent = message;
+      document.getElementById('catalogStatus').textContent = message;
+    }
+
+    function resetPrediction(clearSample = true) {
+      predictionVersion++;
+      if (clearSample) document.getElementById('sampleUserSelect').value = '';
+      document.getElementById('gateVisual').style.display = 'none';
+      document.getElementById('recsContainer').innerHTML = '';
+      document.getElementById('inferBtn').classList.remove('loading');
+      document.getElementById('btnIcon').textContent = '⚡';
+      document.getElementById('btnLabel').textContent = 'Generate Top-10 Recommendations';
+      predictionStatus('');
+    }
+
+    function clearHistory() {
+      document.getElementById('seqInput').value = '';
+      resetPrediction();
+    }
+
     function runInference() {
-      const rawSeq = document.getElementById('seqInput').value
-        .split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n));
-      const hour = parseInt(document.getElementById('hourInput').value) || 12;
-      const weekday = parseInt(document.getElementById('weekdayInput').value) || 2;
+      resetPrediction(false);
+      const version = predictionVersion;
+      const tokens = document.getElementById('seqInput').value.split(',').map(s => s.trim());
+      if (tokens.some(s => !/^\d+$/.test(s) || !Number.isSafeInteger(Number(s)))) {
+        return predictionStatus('Enter raw numeric product IDs separated by commas, or click a catalog product.');
+      }
+      const rawSeq = tokens.map(Number);
+      const hour = document.getElementById('hourInput').valueAsNumber;
+      if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
+        return predictionStatus('Enter an hour from 0 to 23.');
+      }
+      const weekday = Number(document.getElementById('weekdayInput').value);
       const event = document.getElementById('eventInput').value || 'view';
 
       const payload = {
@@ -1083,7 +1117,8 @@
       icon.innerHTML = '<span class="spinner"></span>';
       lbl.textContent = 'Running inference…';
 
-      fetch('/api/recommend', {
+      predictionStatus('Predicting from ' + rawSeq.join(', ') + '…');
+      return fetch('/api/recommend', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -1094,6 +1129,14 @@
           return data;
         })
         .then(data => {
+          if (version !== predictionVersion) return;
+          const used = data.valid_input_item_ids.slice(-50);
+          const skipped = data.unknown_item_ids.length ? ' Skipped unknown IDs ' + data.unknown_item_ids.join(', ') + '.' : '';
+          predictionStatus('Results for ' + used.join(' → ') + '.' + skipped);
+          const preview = data.recommendations.slice(0, 3).map(r => r.raw_item_id).join(', ');
+          document.getElementById('catalogStatus').textContent += ' Top 3 IDs — ' + preview + '. View all 10 ↑';
+          document.getElementById('modelLabel').textContent = 'AdaptiveContextSASRec' +
+            (data.model_epoch ? ' · Epoch ' + data.model_epoch : '');
           // Gate meter
           const gv = document.getElementById('gateVisual');
           gv.style.display = 'block';
@@ -1108,12 +1151,6 @@
           // Render recommendation cards
           const container = document.getElementById('recsContainer');
           container.innerHTML = '';
-          if (data.unknown_item_ids && data.unknown_item_ids.length > 0) {
-            const warn = document.createElement('div');
-            warn.style.cssText = 'background:var(--warning-light);color:var(--warning);border-radius:var(--radius-sm);padding:8px 12px;font-size:12px;font-weight:500;';
-            warn.textContent = `⚠ Skipped IDs not in dataset: ${data.unknown_item_ids.join(', ')}`;
-            container.appendChild(warn);
-          }
           data.recommendations.forEach(r => {
             const rankClass = r.rank === 1 ? 'rank-1' : r.rank === 2 ? 'rank-2' : r.rank === 3 ? 'rank-3' : 'rank-n';
             const typeChip = r.recommendation_type && r.recommendation_type.includes('Repeat')
@@ -1121,7 +1158,6 @@
               : `<span class="chip chip-novel">${r.recommendation_type || 'Novel'}</span>`;
             const velChip = r.demand_velocity_7d
               ? `<span class="chip chip-vel">7d vel: ${r.demand_velocity_7d}</span>` : '';
-            const price = r.price_usd != null ? `$${r.price_usd.toFixed(2)}` : '—';
 
             const card = document.createElement('div');
             card.className = 'rec-card';
@@ -1131,14 +1167,15 @@
             <div class="rec-info">
               <div class="rec-name">${r.name || 'Item ' + r.raw_item_id}</div>
               <div class="rec-meta">
+                ${r.demo_department ? `<span class="chip chip-cat">${r.demo_department}</span>` : ''}
                 <span class="chip chip-cat">${r.category || 'General'}</span>
-                <span class="chip chip-id">ID: ${r.raw_item_id}</span>
+                ${r.dataset_root_category_id != null ? `<span class="chip chip-id">Root ${r.dataset_root_category_id}</span>` : ''}
                 ${typeChip}
                 ${velChip}
               </div>
             </div>
             <div class="rec-right">
-              <div class="rec-price">${price}</div>
+
               <div class="rec-score">Score: ${r.score}</div>
             </div>
           `;
@@ -1146,10 +1183,10 @@
           });
         })
         .catch(err => {
-          document.getElementById('recsContainer').innerHTML =
-            `<div style="color:var(--danger);font-size:12px;padding:12px 0">⚠ Inference failed: ${err.message}</div>`;
+          if (version === predictionVersion) predictionStatus('Prediction failed. ' + err.message);
         })
         .finally(() => {
+          if (version !== predictionVersion) return;
           btn.classList.remove('loading');
           icon.textContent = '⚡';
           lbl.textContent = 'Generate Top-10 Recommendations';
@@ -1170,7 +1207,7 @@
           tbody.innerHTML = '';
           data.critical_queue.forEach(item => {
             const nameCell = item.name
-              ? `<div class="td-name">${item.icon || '📦'} <span>${item.name}</span></div><div class="td-id">${item.item_id}</div>`
+              ? `<div class="td-name">${item.icon || '📦'} <span>${item.name}</span></div><div class="td-id">${item.category}</div>`
               : item.item_id;
             const tr = document.createElement('tr');
             tr.innerHTML = `
@@ -1246,31 +1283,37 @@
             const idxChip = p.internal_idx != null
               ? `<span class="chip" style="background:#f1f5f9;color:#475569">Idx: #${p.internal_idx}</span>`
               : '';
-            const dsCatChip = p.dataset_category_id != null
-              ? `<span class="chip" style="background:#fef3c7;color:#92400e">CatID: ${p.dataset_category_id}</span>`
+            const rootChip = p.dataset_root_category_id != null
+              ? `<span class="chip" style="background:#fef3c7;color:#92400e">Root ${p.dataset_root_category_id}</span>`
               : '';
             const el = document.createElement('div');
             el.className = 'cat-item';
             el.style.cursor = 'pointer';
-            el.title = 'Click to append this Item ID to the Recommendation Sequence input';
+            el.title = 'Add to history and predict next items';
             el.onclick = () => {
               const inp = document.getElementById('seqInput');
               const cur = inp.value.trim();
               inp.value = cur ? `${cur}, ${p.raw_item_id}` : `${p.raw_item_id}`;
-              inp.focus();
+              document.getElementById('sampleUserSelect').value = '';
+              return runInference();
             };
             el.innerHTML = `
               <span class="ci-icon">${p.icon || '📦'}</span>
               <div class="ci-body">
                 <div class="ci-name" title="${p.name}">${p.name}</div>
                 <div class="ci-meta">
-                  <span class="chip chip-cat">${p.category}</span>
                   <span class="chip chip-id">ID: ${p.raw_item_id}</span>
+                  ${p.demo_department ? `<span class="chip chip-cat">${p.demo_department}</span>` : ''}
+                  <span class="chip chip-cat">${p.category}</span>
+
                   ${idxChip}
-                  ${dsCatChip}
+                  ${rootChip}
                 </div>
+                ${p.activity ? `<div class="pg-info" style="margin-top:6px">
+                  ${p.activity.view} views &middot; ${p.activity.addtocart} carts &middot; ${p.activity.transaction} transactions
+                </div>` : ''}
               </div>
-              <span class="ci-price">$${p.price_usd.toFixed(2)}</span>
+
             `;
             grid.appendChild(el);
           });

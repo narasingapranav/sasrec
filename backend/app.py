@@ -24,13 +24,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from recommendation.adaptive_fusion import AdaptiveContextSASRec
-from recommendation.evaluate_adaptive import prepare_sequences
+from recommendation.evaluate_adaptive import load_neural_weights, prepare_sequences
 from inventory.inventory_manager import assess_stockout_risk, InventoryPolicy
 from caching.cache_simulator import PredictiveCacheSimulator
 from data.product_catalog import get_product_details, load_catalog_cache, get_sorted_catalog_items
 
 # Paths
-CHECKPOINT_PATH = ROOT / "models" / "adaptive_sasrec_adaptive.pt"
+CHECKPOINT_PATH = ROOT / "models" / "adaptive_sasrec_adaptive_seed42.pt"
+if not CHECKPOINT_PATH.is_file():
+    CHECKPOINT_PATH = ROOT / "models" / "adaptive_sasrec_adaptive.pt"
 MAPPING_FILE = ROOT / "data" / "processed" / "item_mapping.json"
 FORECAST_FILE = ROOT / "data" / "processed" / "item_demand_forecast.json"
 INVENTORY_REPORT_FILE = ROOT / "results" / "inventory_assessment_report.json"
@@ -97,10 +99,8 @@ def startup_event():
             variant=fusion_mode
         ).to(device)
 
-        if "model_state_dict" in ckpt:
-            model.load_state_dict(ckpt["model_state_dict"], strict=False)
-        else:
-            model.load_state_dict(ckpt, strict=False)
+        load_neural_weights(model, ckpt)
+        state["epoch"] = ckpt.get("epoch")
         model.eval()
         state["model"] = model
         print(f"Loaded recommendation checkpoint from {CHECKPOINT_PATH} (variant: {fusion_mode})")
@@ -153,9 +153,12 @@ class RecommendItem(BaseModel):
     internal_idx: int
     name: str
     category: str
-    brand: str
+    demo_department: Optional[str] = None
+    brand: Optional[str] = None
+    dataset_category_id: Optional[int] = None
+    dataset_root_category_id: Optional[int] = None
     icon: str
-    price_usd: float
+    price_usd: Optional[float] = None
     score: float
     recommendation_type: str  # 'Repeat Interactivity' or 'Novel Discovery'
     demand_velocity_7d: Optional[float] = None
@@ -163,6 +166,7 @@ class RecommendItem(BaseModel):
 
 
 class RecommendResponse(BaseModel):
+    model_epoch: Optional[int] = None
     user_id: Optional[int]
     k: int
     gating_vector_mean: float
@@ -180,6 +184,8 @@ def health_check():
         "status": "healthy",
         "service": "Adaptive Context Recommendation & E-commerce System",
         "model_loaded": state["model"] is not None,
+        "checkpoint": CHECKPOINT_PATH.name if state["model"] is not None else None,
+        "epoch": state.get("epoch"),
         "variant": getattr(state["model"], "variant", None) if state["model"] else None,
         "total_catalog_items": state["num_items"],
         "device": "cpu"
@@ -194,13 +200,16 @@ def get_sample_users():
         # sequences.jsonl stores 1-indexed internal_idx; map back to true raw RetailRocket item IDs
         raw_items = [idx_to_item.get(idx, idx) for idx in u["train_items"][-5:]]
         item_objs = [get_product_details(i) for i in raw_items]
-        summary_name = " ➔ ".join([f"{p['icon']} {p['brand']} {p['name'].split()[-1]}" for p in item_objs[-3:]])
+        summary_name = " → ".join(f"{p['icon']} {p['name']}" for p in item_objs[-3:])
         val_idx = u.get("validation_item")
         test_idx = u.get("test_item")
         results.append({
             "visitorid": u["visitorid"],
             "sequence_length": len(u["train_items"]),
             "items": raw_items,
+            "hour": u["train_hours"][-1],
+            "weekday": u["train_weekdays"][-1],
+            "event": u["train_events"][-1],
             "item_details": item_objs,
             "preview_summary": summary_name,
             "target_validation": idx_to_item.get(val_idx, val_idx) if val_idx is not None else None,
@@ -218,9 +227,16 @@ def get_recommendations(req: RecommendRequest):
     model = state["model"]
 
     n_req = len(req.item_ids)
-    req_hours = req.hours if req.hours and len(req.hours) == n_req else [12] * n_req
-    req_weekdays = req.weekdays if req.weekdays and len(req.weekdays) == n_req else [2] * n_req
-    req_events = req.events if req.events and len(req.events) == n_req else ["view"] * n_req
+    for values in (req.hours, req.weekdays, req.events):
+        if values is not None and len(values) != n_req:
+            raise HTTPException(400, "Provide one context value per product ID or omit the field.")
+    req_hours = req.hours or [12] * n_req
+    req_weekdays = req.weekdays or [2] * n_req
+    req_events = req.events or ["view"] * n_req
+    if any(h not in range(24) for h in req_hours) or any(w not in range(7) for w in req_weekdays):
+        raise HTTPException(400, "Hours must be 0-23 and weekdays 0-6.")
+    if any(e not in ("view", "addtocart", "transaction") for e in req_events):
+        raise HTTPException(400, "Use view, addtocart or transaction.")
 
     # Strictly convert raw dataset item IDs to 1-indexed internal IDs (never collide raw_id with internal_idx)
     valid_raw_items = []
@@ -290,10 +306,11 @@ def get_recommendations(req: RecommendRequest):
             raw_item_id=raw_id,
             internal_idx=idx,
             name=prod["name"],
+            demo_department=prod["demo_department"],
             category=prod["category"],
-            brand=prod["brand"],
+            dataset_category_id=prod["dataset_category_id"],
+            dataset_root_category_id=prod["dataset_root_category_id"],
             icon=prod["icon"],
-            price_usd=prod["price_usd"],
             score=round(score, 4),
             recommendation_type=rec_type,
             demand_velocity_7d=velocity,
@@ -303,6 +320,7 @@ def get_recommendations(req: RecommendRequest):
     latency_ms = round((time.time() - t0) * 1000.0, 2)
 
     return RecommendResponse(
+        model_epoch=state.get("epoch"),
         user_id=req.user_id,
         k=req.k,
         gating_vector_mean=seq_weight,
@@ -356,15 +374,14 @@ def get_cache_stats():
 # Product Catalog Lookup
 @app.get("/api/catalog")
 def search_catalog(
-    q: str = Query("", description="Search by item ID, idx:<model_idx>, product name, brand, or category"),
+    q: str = Query("", description="Search by demo name, department, item ID, idx:<model_idx>, cat:<category_id>, or root:<root_id>"),
     page: int = Query(1, ge=1, description="Page number"),
     per_page: int = Query(25, ge=1, le=100, description="Results per page"),
 ):
     """Search or browse the 235,061-item dataset catalog.
 
     Supports exact raw RetailRocket item ID lookup, model internal index lookup
-    via `idx:<1..235061>` or `#<1..235061>`, or substring search across name,
-    category, and brand.
+    via `idx:<1..235061>` or `#<1..235061>`, or exact category and root ID lookup.
     """
     item_to_idx = state.get("item_to_idx", {})
     idx_to_item = state.get("idx_to_item", {})
@@ -402,7 +419,7 @@ def search_catalog(
             "message": f"Item ID {raw_id} does not exist in the RetailRocket dataset ({len(item_to_idx):,} mapped items).",
         }
 
-    # Preloaded sorted catalog items for fast browsing / substring search
+    # Numeric queries are raw IDs. Category searches use an explicit prefix.
     catalog_items = get_sorted_catalog_items()
     if not catalog_items:
         all_ids = sorted(item_to_idx.keys(), key=lambda k: int(k))
@@ -412,13 +429,16 @@ def search_catalog(
         matched = catalog_items
     else:
         ql = query.lower()
-        matched = [
-            p for p in catalog_items
-            if (ql in p["name"].lower()
-                or ql in p["category"].lower()
-                or ql in p["brand"].lower()
-                or (p.get("dataset_category_id") is not None and ql == str(p["dataset_category_id"])))
-        ]
+        prefix, _, value = ql.partition(":")
+        fields = {"cat": "dataset_category_id", "category": "dataset_category_id",
+                  "root": "dataset_root_category_id"}
+        if prefix in fields and value.strip().isdigit():
+            target = int(value)
+            matched = [p for p in catalog_items if p[fields[prefix]] == target]
+        else:
+            matched = [p for p in catalog_items
+                       if ql in p["name"].lower() or ql in (p["demo_department"] or "").lower()
+                       or ql == p["category"].lower()]
 
     total = len(matched)
     start = (page - 1) * per_page
