@@ -76,7 +76,7 @@ def main():
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=0.001)
     parser.add_argument("--variant", "--fusion-mode", dest="variant", type=str, default="adaptive",
-                        choices=["adaptive", "sequential_only", "context_only", "fixed", "concat"],
+                        choices=["bounded", "adaptive", "sequential_only", "context_only", "fixed", "concat"],
                         help="Ablation variant configuration")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--resume", action="store_true", help="Resume from existing checkpoint if available")

@@ -205,7 +205,7 @@ def main():
     parser.add_argument("--k", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=128)
     parser.add_argument("--variant", "--fusion-mode", dest="variant", type=str, default=None,
-                        choices=["popularity", "sequential_only", "context_only", "fixed", "concat", "adaptive"])
+                        choices=["popularity", "sequential_only", "context_only", "fixed", "concat", "adaptive", "bounded"])
     args = parser.parse_args()
 
     k = args.k

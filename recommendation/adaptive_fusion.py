@@ -7,6 +7,7 @@ Implements the unified recommendation model supporting all required ablation con
   4. variant="fixed": Static 50/50 weighting (0.5 * h_s + 0.5 * h_c).
   5. variant="concat": Un-gated linear projection of [h_s ; h_c].
   6. variant="adaptive": Full proposed learnable gating g = sigmoid(W_g [h_s ; h_c] + b_g).
+  7. variant="bounded": Feature-wise weights constrained to [0.25, 0.75].
 """
 
 import argparse
@@ -28,6 +29,7 @@ SUPPORTED_VARIANTS: Dict[str, str] = {
     "context_only": "Pure context encoder (h_f = h_c, sequential branch disabled)",
     "fixed": "Static 50/50 weighting (h_f = 0.5 * h_s + 0.5 * h_c)",
     "concat": "Un-gated linear projection of [h_s ; h_c] without gating",
+    "bounded": "Zero-initialized gate g = 0.5 + 0.25 * tanh(W [h_s ; h_c] + b)",
     "adaptive": "Full proposed learnable gating g = sigmoid(W_g [h_s ; h_c] + b_g), h_f = g * h_s + (1-g) * h_c"
 }
 
@@ -76,8 +78,23 @@ class AdaptiveGate(nn.Module):
         return h_f, g
 
 
+class BoundedAdaptiveGate(nn.Module):
+    """Start at equal fusion and keep each branch coefficient in [0.25, 0.75]."""
+
+    def __init__(self, hidden_dim: int = 64):
+        super().__init__()
+        self.projection = nn.Linear(2 * hidden_dim, hidden_dim)
+        nn.init.zeros_(self.projection.weight)
+        nn.init.zeros_(self.projection.bias)
+
+    def forward(self, h_s: torch.Tensor, h_c: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        logits = self.projection(torch.cat([h_s, h_c], dim=-1))
+        g = 0.5 + 0.25 * torch.tanh(logits)
+        return g * h_s + (1.0 - g) * h_c, g
+
+
 class AdaptiveContextSASRec(nn.Module):
-    """Unified Recommendation Model supporting the 5 ablation configurations + Popularity baseline.
+    """Unified Recommendation Model supporting the 6 ablation configurations + Popularity baseline.
 
     Ablation Configurations:
       - variant='popularity': Non-personalized frequency baseline.
@@ -85,6 +102,7 @@ class AdaptiveContextSASRec(nn.Module):
       - variant='context_only': Pure ContextEncoder (h_f = h_c).
       - variant='fixed': Static 50/50 weighting (0.5 * h_s + 0.5 * h_c).
       - variant='concat': Un-gated linear projection of [h_s ; h_c].
+      - variant='bounded': Adaptive fusion with bounded coefficients.
       - variant='adaptive': Full proposed learnable gating g = sigmoid(W_g [h_s ; h_c] + b_g).
     """
 
@@ -137,6 +155,8 @@ class AdaptiveContextSASRec(nn.Module):
         # 3. Fusion Mechanism per ablation variant
         if self.variant == "adaptive":
             self.gate = AdaptiveGate(hidden_dim=embedding_dim)
+        elif self.variant == "bounded":
+            self.gate = BoundedAdaptiveGate(hidden_dim=embedding_dim)
         elif self.variant == "concat":
             self.concat_proj = nn.Linear(embedding_dim * 2, embedding_dim)
 
@@ -245,14 +265,14 @@ class AdaptiveContextSASRec(nn.Module):
             }
             return h_f, aux_info
 
-        # Variant 6: Full proposed learnable adaptive gating
-        if self.variant == "adaptive":
+        # Both learned gates share the same two encoders.
+        if self.variant in ("adaptive", "bounded"):
             h_f, g = self.gate(h_s, h_c)
             aux_info = {
                 "h_s": h_s,
                 "h_c": h_c,
                 "gate": g,
-                "variant": "adaptive"
+                "variant": self.variant
             }
             return h_f, aux_info
 
@@ -356,7 +376,9 @@ def inspect_variant(variant: str, num_items: int = 1000, embedding_dim: int = 64
     elif variant == "concat":
         assert hasattr(model, "concat_proj"), "Verification failed: missing concat_proj"
         print("  [PASS] Architectural verification: un-gated linear projection confirmed.")
-    elif variant == "adaptive":
+    elif variant in ("adaptive", "bounded"):
+        if variant == "bounded":
+            assert ((g >= 0.25) & (g <= 0.75)).all()
         expected = aux["gate"] * aux["h_s"] + (1.0 - aux["gate"]) * aux["h_c"]
         assert torch.allclose(h_f, expected, atol=1e-6), "Verification failed: convex gating mismatch"
         assert (aux["gate"] > 0.0).all() and (aux["gate"] < 1.0).all(), "Gate values out of bounds (0, 1)"

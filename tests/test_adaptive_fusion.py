@@ -85,6 +85,28 @@ def test_adaptive_gate():
     print("AdaptiveGate test PASSED. Gate values strictly in (0, 1) and convex fusion verified.")
 
 
+def test_bounded_fusion():
+    torch.manual_seed(42)
+    fixed = AdaptiveContextSASRec(20, variant="fixed").eval()
+    torch.manual_seed(42)
+    bounded = AdaptiveContextSASRec(20, variant="bounded").eval()
+    inputs = [torch.tensor([[0, 1, 2]])] * 5
+    h, aux = bounded(*inputs)
+    assert aux["variant"] == "bounded"
+    assert (aux["gate"] == 0.5).all()
+    torch.testing.assert_close(h, fixed(*inputs)[0])
+    h.square().sum().backward()
+    grad = bounded.gate.projection.weight.grad
+    assert torch.isfinite(grad).all() and grad.abs().sum() > 0
+    with torch.no_grad():
+        bounded.gate.projection.bias[::2] = -100
+        bounded.gate.projection.bias[1::2] = 100
+        h, aux = bounded(*inputs)
+        g = aux["gate"]
+        assert g.min() == 0.25 and g.max() == 0.75
+        torch.testing.assert_close(h, g * aux["h_s"] + (1 - g) * aux["h_c"])
+
+
 def test_end_to_end_adaptive_model():
     print("\nTesting AdaptiveContextSASRec end-to-end model...")
     model = AdaptiveContextSASRec(
@@ -137,7 +159,7 @@ def test_end_to_end_adaptive_model():
 
 def test_ablation_modes():
     print("\nTesting ablation modes...")
-    modes = ["popularity", "sequential_only", "context_only", "fixed", "concat", "adaptive"]
+    modes = ["popularity", "sequential_only", "context_only", "fixed", "concat", "adaptive", "bounded"]
     for mode in modes:
         model = AdaptiveContextSASRec(
             num_items=NUM_ITEMS,
@@ -164,6 +186,7 @@ def main():
     print("=" * 60)
     test_context_encoder()
     test_adaptive_gate()
+    test_bounded_fusion()
     test_end_to_end_adaptive_model()
     test_ablation_modes()
     # Run dataset test last as it loads sequences from disk

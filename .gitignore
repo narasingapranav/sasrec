@@ -51,8 +51,11 @@ desktop.ini
 *.temp
 
 # Large data files and model checkpoints (preserved locally on disk)
-data/
+data/*
+!data/demo_names.py
 models/
+notebooks/Team4B_Fusion_Input.zip
+.reviewtmp/
 
 file.txt
 finalyear.zip
