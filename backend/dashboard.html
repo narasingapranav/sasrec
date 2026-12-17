@@ -148,51 +148,77 @@
 
     /* ── Perf banner ─────────────────────────────────────────────── */
     .perf-banner {
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      padding: 10px 32px;
-      display: flex;
+      display: grid;
+      grid-template-columns: minmax(96px, 1fr) repeat(4, minmax(max-content, 1.15fr)) minmax(max-content, 1.55fr);
       align-items: center;
-      gap: 24px;
-      flex-wrap: wrap;
+      padding: 10px max(32px, (100% - 1296px) / 2);
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      line-height: 1.35;
+    }
+
+    .perf-heading {
+      font-size: 11px;
+      color: #4338ca;
+      border-left: 3px solid #818cf8;
+      padding-left: 9px;
+      line-height: 1.5;
     }
 
     .perf-stat {
-      display: flex;
+      display: grid;
+      grid-template-columns: max-content auto;
       align-items: center;
-      gap: 8px;
+      gap: 4px 6px;
+      padding: 0 clamp(10px, 1.5vw, 22px);
+      border-left: 1px solid var(--border);
     }
 
+    .perf-stat:last-child { padding-right: 0; }
     .perf-stat .label {
-      font-size: 11px;
-      color: var(--text-muted);
+      grid-column: 1 / -1;
+      justify-self: start;
+      font-size: 10.5px;
+      color: #52617a;
       font-weight: 500;
-      text-transform: uppercase;
-      letter-spacing: .04em;
     }
 
     .perf-stat .value {
-      font-size: 15px;
+      font-size: 13px;
       font-weight: 700;
-      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
     }
 
     .perf-stat .delta {
-      font-size: 11px;
+      justify-self: start;
+      font-size: 10px;
       font-weight: 600;
-      padding: 2px 6px;
-      border-radius: 999px;
+      color: #52617a;
+      white-space: nowrap;
     }
 
-    .delta-up {
+    .perf-stat .delta-up {
+      padding: 1px 5px;
+      border-radius: 5px;
       background: var(--success-light);
-      color: var(--success);
+      color: #047857;
     }
 
-    .divider {
-      width: 1px;
-      height: 28px;
-      background: var(--border);
+    @media (max-width: 859px) {
+      .perf-banner { grid-template-columns: repeat(3, 1fr); row-gap: 12px; }
+      .perf-stat:nth-child(4) { padding-left: 0; border-left: 0; }
+    }
+
+    @media (max-width: 640px) {
+      .perf-banner { grid-template-columns: repeat(2, 1fr); padding: 10px 16px; }
+      .perf-heading, .perf-stat:last-child { grid-column: 1 / -1; }
+      .perf-heading br { display: none; }
+      .perf-stat:nth-child(even) { padding-left: 0; border-left: 0; }
+      .perf-stat { padding-right: 0; }
+    }
+
+    @media (max-width: 340px) {
+      .perf-stat .delta { grid-column: 1 / -1; }
     }
 
     /* ── Main layout ─────────────────────────────────────────────── */
@@ -223,9 +249,6 @@
         padding: 0 16px;
       }
 
-      .perf-banner {
-        padding: 10px 16px;
-      }
     }
 
     /* ── Card ────────────────────────────────────────────────────── */
@@ -793,40 +816,36 @@
       </div>
     </div>
     <div class="topbar-badges">
-      <span class="pill pill-white" tabindex="0" data-tip="This model combines the order of product interactions with the latest time and action.">Model: AdaptiveContextSASRec</span>
+      <span class="pill pill-white">Model: AdaptiveContextSASRec</span>
       <span class="pill pill-white" id="liveClock"></span>
     </div>
   </header>
 
   <!-- ── Performance banner ────────────────────────────────────────── -->
   <div class="perf-banner">
-    <strong class="pg-info">Historical benchmark</strong>
+    <strong class="perf-heading">Historical <br>benchmark</strong>
     <div class="perf-stat">
       <span class="label" tabindex="0" data-tip="In an earlier test with 100 candidates per visitor, the actual next item appeared in the top ten for 75.38% of visitors. The difference is measured in percentage points.">HitRate@10</span>
       <span class="value">75.38%</span>
       <span class="delta delta-up">+9.60 pp</span>
     </div>
-    <div class="divider"></div>
     <div class="perf-stat">
       <span class="label" tabindex="0" data-tip="Measures how high the correct next item ranked. First place earns 1, lower positions earn less and a miss earns 0. The comparison value is from the earlier baseline.">NDCG@10</span>
       <span class="value">0.6402</span>
       <span class="delta delta-up">vs 0.4947</span>
     </div>
-    <div class="divider"></div>
     <div class="perf-stat">
       <span class="label" tabindex="0" data-tip="Share of candidates correctly included or excluded from the top ten in the earlier test. Most candidates were negatives, so this is different from the hit rate.">Decision Accuracy</span>
       <span class="value">90.51%</span>
     </div>
-    <div class="divider"></div>
     <div class="perf-stat">
-      <span class="label" tabindex="0" data-tip="Visitor count reported for the earlier model. The cleaned comparison uses 120,372 eligible visitors.">Training Users</span>
+      <span class="label">Training Users</span>
       <span class="value">120,416</span>
     </div>
-    <div class="divider"></div>
     <div class="perf-stat">
       <span class="label" tabindex="0" data-tip="Earlier evaluation with one actual next product and 99 alternatives per visitor. Live recommendations score the full catalog.">Benchmark Protocol</span>
-      <span class="value">100-Candidate</span>
-      <span class="delta delta-up">Kang & McAuley</span>
+      <span class="value">100 candidates</span>
+      <span class="delta">Kang & McAuley</span>
     </div>
   </div>
 
@@ -837,7 +856,7 @@
       <!-- ═══ LEFT: Recommendation Engine ═══════════════════════════ -->
       <div class="card">
         <div class="card-head">
-          <div class="card-title">
+          <div class="card-title" tabindex="0" data-tip="The model ranks the next likely interaction. A repeat is in your submitted history. A novel discovery is absent from it. Higher scores rank first.">
             <span class="card-icon icon-indigo">🎯</span>
             Interactive Next-Item Recommendation
           </div>
@@ -845,10 +864,10 @@
         </div>
         <div class="card-body">
 
-          <p class="pg-info" style="margin-bottom:12px">Hover, focus or tap a dotted label for help. Demo names follow the RetailRocket category tree. Only numeric IDs identify the original products.</p>
+          <p class="pg-info" style="margin-bottom:12px">Dotted headings and technical terms have explanations. Demo names follow the RetailRocket category tree. Only numeric IDs identify the original products.</p>
           <!-- User select -->
           <div class="field">
-            <label tabindex="0" data-tip="Loads up to five training items from one visitor and the time and action of their latest training event.">Sample User Interaction Session</label>
+            <label for="sampleUserSelect">Sample User Interaction Session</label>
             <select id="sampleUserSelect" onchange="loadSelectedUser()">
               <option value="">Loading users…</option>
             </select>
@@ -856,7 +875,7 @@
 
           <!-- Sequence -->
           <div class="field">
-            <label for="seqInput" tabindex="0" data-tip="RetailRocket item IDs in browsing order. Repeated visits count. The model uses the last 50 valid IDs.">Raw product IDs, oldest to newest</label>
+            <label for="seqInput">Raw product IDs, oldest to newest</label>
             <input type="text" id="seqInput" placeholder="Click catalog products or type IDs separated by commas" autocomplete="off" oninput="resetPrediction()">
             <button type="button" class="pg-btn" style="margin-top:8px" onclick="clearHistory()">Clear history</button>
           </div>
@@ -864,11 +883,11 @@
           <!-- Context row -->
           <div class="fields-row" style="margin-bottom: 14px;">
             <div class="field" style="margin-bottom:0">
-              <label tabindex="0" data-tip="Hour of the last interaction in 24-hour time. Enter 0 for midnight or 15 for 3 PM.">Current Hour</label>
+              <label for="hourInput">Current Hour</label>
               <input type="number" id="hourInput" value="15" min="0" max="23">
             </div>
             <div class="field" style="margin-bottom:0">
-              <label tabindex="0" data-tip="Day of the last interaction. Saturday and Sunday also set the weekend indicator.">Day of Week</label>
+              <label for="weekdayInput">Day of Week</label>
               <select id="weekdayInput">
                 <option value="0">Monday</option>
                 <option value="1">Tuesday</option>
@@ -880,7 +899,7 @@
               </select>
             </div>
             <div class="field" style="margin-bottom:0">
-              <label tabindex="0" data-tip="What happened on the most recent item. Choose View, Add to Cart or Purchase to see how the ranking responds.">Last Action</label>
+              <label for="eventInput">Last Action</label>
               <select id="eventInput">
                 <option value="view" selected>View</option>
                 <option value="addtocart">Add to Cart</option>
@@ -923,7 +942,7 @@
         <!-- Inventory card -->
         <div class="card">
           <div class="card-head">
-            <div class="card-title">
+            <div class="card-title" tabindex="0" data-tip="Stock and suggested orders are simulated. High risk means stock is zero or below the safety buffer. Medium risk means stock has reached the reorder point but is above zero and meets the buffer.">
               <span class="card-icon icon-red">📦</span>
               Warehouse Inventory Intelligence
             </div>
@@ -933,15 +952,15 @@
             <div class="stat-row">
               <div class="stat-box">
                 <div class="s-num s-danger" id="highRiskCount">…</div>
-                <div class="s-label" tabindex="0" data-tip="Products with zero simulated stock or less stock than their safety buffer.">High Risk</div>
+                <div class="s-label">High Risk</div>
               </div>
               <div class="stat-box">
                 <div class="s-num s-warning" id="medRiskCount">…</div>
-                <div class="s-label" tabindex="0" data-tip="Products at or below the reorder point that still have stock and meet their safety buffer.">Medium Risk</div>
+                <div class="s-label">Medium Risk</div>
               </div>
               <div class="stat-box">
                 <div class="s-num s-accent" id="unitsCount">…</div>
-                <div class="s-label" tabindex="0" data-tip="Total suggested replenishment across the simulated inventory report, including products outside this table.">Units to Order</div>
+                <div class="s-label">Units to Order</div>
               </div>
             </div>
             <div class="section-label" tabindex="0" data-tip="A selection of high-risk products from the saved simulation. No live warehouse orders are placed.">Critical Reorder Queue</div>
@@ -949,8 +968,8 @@
               <table>
                 <thead>
                   <tr>
-                    <th tabindex="0" data-tip="Illustrative product name and recorded RetailRocket category.">Product</th>
-                    <th tabindex="0" data-tip="Simulated quantity on hand. RetailRocket does not supply warehouse stock levels.">Stock</th>
+                    <th>Product</th>
+                    <th>Stock</th>
                     <th tabindex="0" data-tip="Extra units held to cover demand fluctuations while waiting for a delivery.">Safety</th>
                     <th tabindex="0" data-tip="Reorder point. Order when stock falls to or below expected demand during delivery time plus safety stock.">ROP</th>
                     <th tabindex="0" data-tip="Suggested order quantity to reach the reorder point plus the safety buffer, subject to a minimum order size.">Replenish</th>
@@ -969,11 +988,11 @@
         <!-- Caching card -->
         <div class="card">
           <div class="card-head">
-            <div class="card-title">
+            <div class="card-title" tabindex="0" data-tip="This offline simulation compares requests served from two caches. It measures hit rates, not live Redis response times.">
               <span class="card-icon icon-green">⚡</span>
               Redis Predictive Caching Simulator
             </div>
-            <span class="pill pill-green" tabindex="0" data-tip="Offline replay of the same requests with two cache starting conditions. It measures hits, not live Redis speed.">Demand Preload vs LRU</span>
+            <span class="pill pill-green">Demand Preload vs LRU</span>
           </div>
           <div class="card-body">
             <div class="tbl-wrap" style="max-height:none">
@@ -1002,16 +1021,16 @@
     <!-- ═══ Product Catalog Browser ════════════════════════════════ -->
     <div class="card" style="margin-top: 20px;">
       <div class="card-head">
-        <div class="card-title">
+        <div class="card-title" tabindex="0" data-tip="ID is the original product number. Idx is the internal model index. Root groups related categories. Counts cover the full event log.">
           <span class="card-icon icon-indigo">📖</span>
           Product Catalog Browser
         </div>
-        <span class="pill pill-indigo" id="catalogCount" tabindex="0" data-tip="Number of products matching the current search across all pages.">235,061 products</span>
+        <span class="pill pill-indigo" id="catalogCount">235,061 products</span>
       </div>
       <div class="card-body">
         <div style="display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap; align-items:flex-end;">
           <div class="field" style="flex:1; min-width:220px; margin-bottom:0;">
-            <label tabindex="0" data-tip="Enter a raw ID, a demo name, a department, idx:2760 for a model index, cat:1171 for a category or root:1532 for a group.">Search by demo name, department, item ID, model index, category or root</label>
+            <label for="catalogSearch">Search by demo name, department, item ID, model index, category or root</label>
             <input type="text" id="catalogSearch" placeholder="Headphones / Audio / 5501 / idx:2760 / cat:1171 / root:1532" onkeydown="if(event.key==='Enter') searchCatalog(1)">
           </div>
           <button class="btn-primary" style="width:auto; padding:8px 24px; flex-shrink:0;" onclick="searchCatalog(1)">
@@ -1223,29 +1242,29 @@
           data.recommendations.forEach(r => {
             const rankClass = r.rank === 1 ? 'rank-1' : r.rank === 2 ? 'rank-2' : r.rank === 3 ? 'rank-3' : 'rank-n';
             const typeChip = r.recommendation_type && r.recommendation_type.includes('Repeat')
-              ? `<span class="chip chip-repeat" tabindex="0" data-tip="This product appears in the history you submitted. A repeat visit can be the next interaction.">${r.recommendation_type}</span>`
-              : `<span class="chip chip-novel" tabindex="0" data-tip="This product is absent from the submitted history. The visitor may have seen it in an earlier session.">${r.recommendation_type || 'Novel'}</span>`;
+              ? `<span class="chip chip-repeat">${r.recommendation_type}</span>`
+              : `<span class="chip chip-novel">${r.recommendation_type || 'Novel'}</span>`;
             const velChip = r.demand_velocity_7d != null
               ? `<span class="chip chip-vel" tabindex="0" data-tip="Estimated demand across all visitors for the seven days after the dataset ends. Recent views, cart additions and purchases count for 0.1, 1 and 3 points each. The score is neither a sales count nor a purchase probability.">7-day demand score: ${r.demand_velocity_7d.toFixed(2)}</span>` : '';
 
             const card = document.createElement('div');
             card.className = 'rec-card';
             card.innerHTML = `
-            <div class="rank-badge ${rankClass}" tabindex="0" data-tip="Position in the recommendation list. Rank 1 is the model&#x27;s first choice.">${r.rank}</div>
+            <div class="rank-badge ${rankClass}">${r.rank}</div>
             <span class="rec-icon">${r.icon || '📦'}</span>
             <div class="rec-info">
-              <div class="rec-name" tabindex="0" data-tip="The name is illustrative. The number at the end is the original product ID used for recommendations.">${r.name || 'Item ' + r.raw_item_id}</div>
+              <div class="rec-name">${r.name || 'Item ' + r.raw_item_id}</div>
               <div class="rec-meta">
-                ${r.demo_department ? `<span class="chip chip-cat" tabindex="0" data-tip="Illustrative department based on the top-level category. RetailRocket provides numeric IDs only.">${r.demo_department}</span>` : ''}
-                <span class="chip chip-cat" tabindex="0" data-tip="Latest recorded product category ID. Unknown means no category was available.">${r.category || 'General'}</span>
-                ${r.dataset_root_category_id != null ? `<span class="chip chip-id" tabindex="0" data-tip="Top-level category ID in the RetailRocket tree. Different categories can share a root.">Root ${r.dataset_root_category_id}</span>` : ''}
+                ${r.demo_department ? `<span class="chip chip-cat">${r.demo_department}</span>` : ''}
+                <span class="chip chip-cat">${r.category || 'General'}</span>
+                ${r.dataset_root_category_id != null ? `<span class="chip chip-id">Root ${r.dataset_root_category_id}</span>` : ''}
                 ${typeChip}
                 ${velChip}
               </div>
             </div>
             <div class="rec-right">
 
-              <div class="rec-score" tabindex="0" data-tip="Model score for the next interaction. Higher scores rank first within this list. It is not a probability or a demand forecast.">Score: ${r.score}</div>
+              <div class="rec-score">Score: ${r.score}</div>
             </div>
           `;
             container.appendChild(card);
@@ -1276,7 +1295,7 @@
           tbody.innerHTML = '';
           data.critical_queue.forEach(item => {
             const nameCell = item.name
-              ? `<div class="td-name">${item.icon || '📦'} <span>${item.name}</span></div><div class="td-id" tabindex="0" data-tip="Latest recorded category for this product. Unknown means the dataset had no category for it.">${item.category}</div>`
+              ? `<div class="td-name">${item.icon || '📦'} <span>${item.name}</span></div><div class="td-id">${item.category}</div>`
               : item.item_id;
             const tr = document.createElement('tr');
             tr.innerHTML = `
@@ -1350,16 +1369,15 @@
           grid.className = 'cat-grid';
           data.results.forEach(p => {
             const idxChip = p.internal_idx != null
-              ? `<span class="chip" style="background:#f1f5f9;color:#475569" tabindex="0" data-tip="Internal index used by the model. Enter the raw item ID in your browsing history instead.">Idx: #${p.internal_idx}</span>`
+              ? `<span class="chip" style="background:#f1f5f9;color:#475569">Idx: #${p.internal_idx}</span>`
               : '';
             const rootChip = p.dataset_root_category_id != null
-              ? `<span class="chip" style="background:#fef3c7;color:#92400e" tabindex="0" data-tip="Top-level category ID in the RetailRocket tree. Different categories can share a root.">Root ${p.dataset_root_category_id}</span>`
+              ? `<span class="chip" style="background:#fef3c7;color:#92400e">Root ${p.dataset_root_category_id}</span>`
               : '';
             const el = document.createElement('div');
             el.className = 'cat-item';
             el.style.cursor = 'pointer';
-            el.onclick = event => {
-              if (event?.target.closest("[data-tip]")) return;
+            el.onclick = () => {
               const inp = document.getElementById('seqInput');
               const cur = inp.value.trim();
               inp.value = cur ? `${cur}, ${p.raw_item_id}` : `${p.raw_item_id}`;
@@ -1371,14 +1389,14 @@
               <div class="ci-body">
                 <button type="button" class="ci-name" aria-label="Add ${p.name} to history and predict">${p.name}</button>
                 <div class="ci-meta">
-                  <span class="chip chip-id" tabindex="0" data-tip="Original RetailRocket product number used in the browsing history.">ID: ${p.raw_item_id}</span>
-                  ${p.demo_department ? `<span class="chip chip-cat" tabindex="0" data-tip="Illustrative department based on the top-level category. RetailRocket provides numeric IDs only.">${p.demo_department}</span>` : ''}
-                  <span class="chip chip-cat" tabindex="0" data-tip="Latest recorded product category ID. Unknown means no category was available.">${p.category}</span>
+                  <span class="chip chip-id">ID: ${p.raw_item_id}</span>
+                  ${p.demo_department ? `<span class="chip chip-cat">${p.demo_department}</span>` : ''}
+                  <span class="chip chip-cat">${p.category}</span>
 
                   ${idxChip}
                   ${rootChip}
                 </div>
-                ${p.activity ? `<div class="pg-info" style="margin-top:6px" tabindex="0" data-tip="Recorded views, cart additions and transactions across all visitors in the full raw event log. These counts cover the entire dataset.">
+                ${p.activity ? `<div class="pg-info" style="margin-top:6px">
                   ${p.activity.view} views &middot; ${p.activity.addtocart} carts &middot; ${p.activity.transaction} transactions
                 </div>` : ''}
               </div>

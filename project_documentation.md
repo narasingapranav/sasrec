@@ -89,15 +89,21 @@ Open [the local dashboard](http://127.0.0.1:8000/dashboard). The FastAPI service
 
 ### Using the dashboard during a review
 
-Hover over a dotted label, use Tab to focus it, or tap it to open an explanation. Press Escape or tap elsewhere to dismiss it. Tapping a catalog label leaves the browsing history and predictions unchanged. This lets a reviewer inspect the ID, category or activity counts before choosing a product.
+Only dotted section headings and technical terms open tooltips. Hover, focus with Tab or tap to read an explanation. Press Escape or tap elsewhere to dismiss it. The hour, weekday, action and search fields have no popups. Product names, IDs, badges and activity counts share one explanation under **Product Catalog Browser**. Use that heading for help before selecting a product. Clicking anywhere on a catalog card, including its ID or category, adds the product to the history and runs a prediction.
 
 | Panel | What the tooltips explain |
 | --- | --- |
-| Historical benchmark | HitRate@10, NDCG@10, candidate-level decision accuracy, training cohort and the earlier 100-candidate protocol. These figures describe the historical run, separate from the full-catalogue comparison in section 3. |
-| Recommendation | Model epoch, sample history, time and action inputs, gate weights, server latency, rank, repeat status and scores. |
-| Product catalog | Raw ID, model index, illustrative department, category, root and activity across the full event log. |
+| Historical benchmark | HitRate@10, NDCG@10, candidate-level decision accuracy and the earlier 100-candidate protocol. Training Users is a plain label. |
+| Recommendation | The heading explains ranking, repeat visits and new discoveries. Technical labels explain the model epoch, gate weights, server latency and seven-day demand score. |
+| Product catalog | The heading explains raw IDs, internal model indices, root categories and the period covered by activity counts. |
 | Inventory | Simulated stock, risk thresholds, safety buffer, reorder point (ROP) and suggested replenishment. |
 | Predictive caching | Cache capacity, least recently used (LRU) eviction, forecast-based preloading and the difference in hit rates during offline replay. |
+
+### Historical benchmark banner
+
+The banner shows five figures from the earlier sampled evaluation. See section 3 for the matched full-catalogue comparison. The redesign leaves all reported values and model predictions unchanged.
+
+Smaller labels sit above bold values, with thin dividers between groups and compact comparison badges. At a viewport width of 954 px the heading and all five metrics fit in one 57 px row. Below 860 px the grid uses three columns. At 640 px or less it uses two, with the heading and benchmark protocol each spanning the full width. Browser checks at 320, 375, 641, 768, 860, 954 and 1366 px found no horizontal overflow in the banner.
 
 The banner's hit-rate difference and the cache table's **Hit Gain** use percentage points (pp). For example, a hit rate rising from 40% to 45% gains 5 pp. The cache comparison measures hits, not live Redis response times.
 

@@ -67,7 +67,8 @@ See sections 5 and 6 of project_documentation.md for details and examples.
 - Start empty or use Clear history. Search by name, department, raw ID, idx:2760,
   #2760, cat:1171 or root:1532. Click a product name or icon to append its
   raw ID and predict. Keyboard users can focus the name and press Enter or
-  Space. Tapping a dotted catalog label opens help without adding an item.
+  Space. Clicking anywhere on a product card, including its ID or category,
+  selects the product. Use the Product Catalog Browser heading for help.
   Repeats are allowed. The catalog previews three IDs and links to all ten.
   For typed IDs or context edits, press Generate Top-10 Recommendations.
   Sample visitors load up to five training IDs and their latest observed context.
@@ -88,14 +89,18 @@ See sections 5 and 6 of project_documentation.md for details and examples.
   recommendations, sample previews and inventory use the same labels.
   Activity counts cover 2,756,101 raw events before cleaning. Neither names
   nor activity totals are ranking inputs.
-- Hover over a dotted label, tab to it or tap it for an explanation. Press
-  Escape to dismiss. Tooltips cover inputs, model weights, ranks, scores,
-  product IDs, category labels, activity counts and the demand forecast.
-  Inventory help explains simulated stock, risk, safety stock and reorder
-  quantities. Cache help explains the offline comparison and hit rates.
+- Help is limited to dotted section headings and technical terms. Hover,
+  focus with Tab or tap for an explanation. Press Escape to dismiss.
+  Headings explain ranking, catalog IDs, simulated inventory and caching.
+  Technical labels explain gate weights, latency, the 7-day demand score,
+  reorder points and hit rates. Time, day, action, search fields and
+  individual product names and IDs no longer open popups.
 - The Historical benchmark banner reports the earlier 100-candidate test.
   Its training count and scores are separate from the current study. Both
   the hit-rate difference and cache hit gain use percentage points (pp).
+  Smaller labels sit above bold values with thin dividers between metrics.
+  All five metrics fit on one row at 954 px. Narrower layouts use three
+  columns below 860 px and two at 640 px or less.
 - Personal Care is the demo label for root 1452. Category 474 is the
   recorded category. "7-day demand score: 0.52" is a saved demand forecast
   of 0.52 points across visitors, independent of personal ranking. It is
