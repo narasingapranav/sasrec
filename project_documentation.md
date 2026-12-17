@@ -80,21 +80,35 @@ Open [the local dashboard](http://127.0.0.1:8000/dashboard). The FastAPI service
 
 ### Reproduce a prediction
 
-1. Select **Clear history** between examples. The initial history is empty. Search the catalog by raw ID, internal index (`idx:2760` or `#2760`), category (`cat:1171`), root (`root:1532`), department or demo name. Clicking a card appends its raw ID and runs inference. Repeated clicks count as repeated interactions.
+1. Select **Clear history** between examples. The initial history is empty. Search the catalog by raw ID, internal index (`idx:2760` or `#2760`), category (`cat:1171`), root (`root:1532`), department or demo name. Click the product name or icon to append its raw ID and run inference. Keyboard users can focus the product name and press Enter or Space. Repeated selections count as repeated interactions.
 2. Alternatively, enter comma-separated raw IDs from oldest to newest or choose a sample visitor. Samples load up to five recent training items and the latest observed training hour, weekday and action. The visitor ID alone cannot generate recommendations.
 3. Set hour, day and last action. After manual edits select **Generate Top-10 Recommendations**. Midnight and Monday both retain their zero encodings. The dashboard sends the selected context across the sequence. The encoder uses the latest observed context.
 4. Check the accepted IDs and any skipped unknown IDs. The catalog previews the first three predictions and links to all ten. Editing inputs clears stale results. Late responses cannot overwrite a newer prediction.
 
 `POST /api/recommend` converts raw IDs to internal indices, retains the last 50 valid interactions for scoring and ranks the full catalog. A request with no known ID fails. Supplied context arrays must align with the IDs. Valid hours are 0-23, weekdays 0-6 and events `view`, `addtocart` or `transaction`. The UI calls the latter two Add to Cart and Purchase. For parity with the dashboard, explicitly send Wednesday, hour 15 and View. Omitting the hour array at the API defaults to 12.
 
+### Using the dashboard during a review
+
+Hover over a dotted label, use Tab to focus it, or tap it to open an explanation. Press Escape or tap elsewhere to dismiss it. Tapping a catalog label leaves the browsing history and predictions unchanged. This lets a reviewer inspect the ID, category or activity counts before choosing a product.
+
+| Panel | What the tooltips explain |
+| --- | --- |
+| Historical benchmark | HitRate@10, NDCG@10, candidate-level decision accuracy, training cohort and the earlier 100-candidate protocol. These figures describe the historical run, separate from the full-catalogue comparison in section 3. |
+| Recommendation | Model epoch, sample history, time and action inputs, gate weights, server latency, rank, repeat status and scores. |
+| Product catalog | Raw ID, model index, illustrative department, category, root and activity across the full event log. |
+| Inventory | Simulated stock, risk thresholds, safety buffer, reorder point (ROP) and suggested replenishment. |
+| Predictive caching | Cache capacity, least recently used (LRU) eviction, forecast-based preloading and the difference in hit rates during offline replay. |
+
+The banner's hit-rate difference and the cache table's **Hit Gain** use percentage points (pp). For example, a hit rate rising from 40% to 45% gains 5 pp. The cache comparison measures hits, not live Redis response times.
+
 ### How to read the cards
 
 - **Personal Care / Category 474 / Root 1452** combines an illustrative department with the observed numeric category and its root. Product names, departments and emojis are assigned for the demo. The model receives IDs and interaction context only.
 - **Novel Discovery** means the item was absent from the supplied valid history. **Repeat Interactivity** means it was present. This check uses the whole supplied history even when scoring truncates it to 50. Neither label describes the entire visitor lifetime.
-- **7d vel: 0.52** displays a saved seven-day weighted demand forecast of 0.52 points for this item across visitors. It is independent of the personal ranking score. It does not mean a 52% purchase probability or 0.52 sales. Dashboard clicks do not update the saved forecast.
+- **7-day demand score: 0.52** displays a saved forecast of 0.52 weighted activity points for this item across all visitors. It is independent of the personal ranking score. It does not mean a 52% purchase probability or 0.52 sales. Dashboard clicks do not update the saved forecast.
 - **Score** orders candidate items. The gate meter averages feature-wise sequence weights and displays the complementary context weight. Neither is a calibrated probability. The timer measures backend inference request processing.
 
-`forecasting/forecast_demand.py` gives each daily view 0.1 points, cart addition 1 and transaction 3. For items with at least five interactions and positive recent activity, it uses the last 30 dataset dates, filling missing item dates with zero. It initializes the exponential moving average with the first value, then uses 0.3 times today's score plus 0.7 times the previous average. The saved forecast is seven times the final daily average, rounded to two decimals. The horizon starts after the dataset ends. The dashboard omits the badge for missing or zero forecasts.
+`forecasting/forecast_demand.py` gives each daily view 0.1 points, cart addition 1 and transaction 3. For items with at least five interactions and positive recent activity, it uses the last 30 dataset dates, filling missing item dates with zero. It initializes the exponential moving average with the first value, then uses 0.3 times today's score plus 0.7 times the previous average. The saved forecast is seven times the final daily average, rounded to two decimals. The horizon starts after the dataset ends. The API field remains `demand_velocity_7d`. The dashboard displays a zero score as **0.00** and omits the badge only when the forecast is missing.
 
 ### Mapping and coverage
 
