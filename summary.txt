@@ -47,11 +47,80 @@ Earlier scores below are historical. See project_documentation.md for the protoc
   100 validation visitors (50 novel), one epoch, batch 128, lr 0.0005. Both models
   had zero top-ten hits. No winner established. Eight regression tests and five
   original scripts passed. A 12-user legacy checkpoint check exercised sampled
-  ranking. The backend still uses old weights and masking can change predictions.
-- Full matched training and final neural test remain pending. The earlier 75.38%
-  versus 65.78% sampled comparison cannot isolate the gate. Never mix those
-  numbers or the old 27.43% catalogue result with this protocol.
+  ranking. The matched Colab study subsequently completed ten epochs per
+  model on seeds 42, 43 and 44. Mean full-catalogue test Recall@10 was 35.09%
+  fixed and 32.39% adaptive. Bounded gating awaits training and evaluation.
+  Keep these separate from earlier sampled scores and the local demo model.
 
+CURRENT DASHBOARD AND CATALOG | 17 DECEMBER 2026
+=================================================
+This section supersedes historical dashboard and catalog entries 36 and 37.
+See sections 5 and 6 of project_documentation.md for details and examples.
+
+- With processed data, raw CSVs and weights available locally, run
+  python -m data.product_catalog
+  python backend/app.py
+  Open http://127.0.0.1:8000/dashboard and check /api/health for model status.
+  The preferred local adaptive_sasrec_adaptive_seed42.pt has ten epochs.
+  The fallback adaptive_sasrec_adaptive.pt has one. These local weights are
+  separate from the matched Colab study. The UI reports the loaded epoch.
+- Start empty or use Clear history. Search by name, department, raw ID, idx:2760,
+  #2760, cat:1171 or root:1532. Each click appends the raw ID and predicts.
+  Repeats are allowed. The catalog previews three IDs and links to all ten.
+  For typed IDs or context edits, press Generate Top-10 Recommendations.
+  Sample visitors load up to five training IDs and their latest observed context.
+  Edits clear stale results and older responses cannot replace newer rankings.
+- POST /api/recommend checks context lengths, hour, weekday and event type.
+  Midnight and Monday retain zero. Unknown IDs are reported and skipped.
+  At least one valid ID is required. The last 50 valid IDs drive scoring.
+  Novel Discovery means absent from the submitted valid history. Repeat
+  Interactivity means present. The gate meter shows mean sequence weight
+  and its context complement. Scores and gate values are not probabilities.
+- data/product_catalog.py reads both property CSVs and category_tree.csv.
+  All 235,061 raw IDs retain their model indices. Latest category IDs exist
+  for 185,246 products in 1,086 categories across 23 of the 25 roots.
+  The other 49,815 retain neutral item labels and the package icon.
+  data/demo_names.py assigns a department per root, type and icon per branch,
+  series per category and raw ID per variant. Names and 94 distinct icons
+  are illustrative. Brands, prices and colors are unset. Catalog cards,
+  recommendations, sample previews and inventory use the same labels.
+  Activity counts cover 2,756,101 raw events before cleaning. Neither names
+  nor activity totals are ranking inputs.
+- Example card: Personal Care is the demo label for root 1452. Category 474
+  is the recorded category. "7d vel: 0.52" is a saved seven-day demand score
+  of 0.52 points across visitors, independent of personal ranking. It is
+  neither a 52% purchase probability nor a sales quantity. Daily points are
+  0.1 per view, 1 per cart addition and 3 per transaction. Smooth the last
+  30 dataset dates with EMA alpha 0.3, then multiply by seven and round to
+  two decimals. This forecast follows the dataset end, not today's date.
+
+DASHBOARD SENSITIVITY CHECKS | 7,084 ROWS
+=========================================
+Team4B_Demo_Sequences.csv contains 14 selected successful histories. Among
+6,092 screened same-category histories with distinct clicks and a new target,
+373 original targets appeared in the top ten and 41 ranked first at defaults.
+These examples are deliberately selected and cannot estimate model accuracy.
+
+Team4B_Context_Tests.csv covers 14 histories x 24 hours x 7 days x 3 actions
+(7,056 rows), plus reversing and swapping the first two clicks for each history
+(28 rows). Team4B_One_Change.csv contains 84 of those cases verified against
+the live API. Top ID, original target rank and same-category count matched.
+
+Baseline is Wednesday, 15:00, View, original order. Among 462 comparisons that
+changed one factor, the first recommended ID changed as follows.
+
+  Hour           65 / 322    20.2%
+  Weekday        26 /  84    31.0%
+  Action          2 /  28     7.1%
+  Click order     7 /  28    25.0%
+
+Try 264604, 364073, 302289. Changing Wednesday to Thursday moved item 94121
+from rank 1 to 6. Reversing 366029, 226143, 438484 at baseline moved 445351
+from first to outside the top ten. The original recorded target is a reference
+for hypothetical inputs. These tests show ranking sensitivity only.
+
+REPRODUCTION COMMANDS
+=====================
 python -m recommendation.preprocessing
 python -m unittest discover -s tests -p test_protocol.py
 python -m experiments.run_grid --variants fixed adaptive --quick-test --batch-size 128 --num-threads 4

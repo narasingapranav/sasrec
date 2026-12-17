@@ -2,7 +2,7 @@
 
 ## Implementation update, 17 December 2026
 
-**Research question.** Does a learned gate improve next-item ranking over an equal blend when both models receive the same sequence and context? The controlled comparison is ready. The small validation run verified execution only. The earlier 65.78% and 75.38% sampled scores compared different architectures and training budgets. Their 9.60 percentage point difference cannot establish the gate's effect. The historical 27.43% full-catalogue score also predates this protocol.
+**Research question.** Does a learned gate improve next-item ranking over an equal blend when both models receive the same sequence and context? Fixed fusion led on all three seeds. Mean full-catalogue test Recall@10 was 35.09% for fixed fusion and 32.39% for adaptive fusion. Bounded gating is implemented and awaits training and evaluation. The earlier 65.78% and 75.38% sampled scores compared different architectures and training budgets. Their 9.60 percentage point difference cannot establish the gate's effect. The historical 27.43% full-catalogue score also predates this protocol.
 
 ## 1. Data preparation
 
@@ -44,7 +44,7 @@ The runner validates positive settings and unique seeds and variants. It separat
 
 ### Verification and limitations
 
-The [validation smoke test](results/grid_v2/283123cfc7a5390b/validation/ablation_grid_results.json) used one epoch, 2,000 randomly selected training examples, 100 randomly selected eligible visitors, 50 novel targets, batch size 128, learning rate 0.0005 and seeds 42, 43 and 44 on CPU. Both models recorded zero hits across all three seeds. The sample is too small to assess the gate. Full matched training and held-out neural testing remain pending. The demo still loads its existing checkpoint. Changes to attention masking can change its rankings. Retrain before quoting model quality.
+The [validation smoke test](results/grid_v2/283123cfc7a5390b/validation/ablation_grid_results.json) used one epoch, 2,000 randomly selected training examples, 100 randomly selected eligible visitors, 50 novel targets, batch size 128, learning rate 0.0005 and seeds 42, 43 and 44 on CPU. Both models recorded zero hits across all three seeds. The sample is too small to assess the gate. The subsequent ten-epoch Colab study used seeds 42, 43 and 44. See the [comparison and gate diagnostics](Review/project_documentation.md#completed-experiment) for the measurements. Section 5 below supersedes the review copy on which checkpoint the dashboard serves.
 
 Eight regression tests in `tests/test_protocol.py` cover cleaning and timezone, observed context, candidate uniqueness, cohort and input parity, old checkpoints, padding, seed controls and paired difference signs. The five existing test scripts passed. A 12-user compatibility check exercised the standalone sampled evaluator with legacy weights. Its output is excluded from research results.
 
@@ -66,3 +66,69 @@ python -m experiments.run_grid --variants fixed adaptive --seeds 42 43 44 --epoc
 ```
 
 The separate forecasting, simulated inventory and offline cache experiments were unchanged. The recommendation results do not measure forecast accuracy or live latency.
+
+## 5. Dashboard and catalog
+
+Run these commands from the repository root with the raw CSVs, processed mapping and local model weights available. Rebuild the catalog after changes to source data.
+
+```powershell
+python -m data.product_catalog
+python backend/app.py
+```
+
+Open [the local dashboard](http://127.0.0.1:8000/dashboard). The FastAPI service prefers `models/adaptive_sasrec_adaptive_seed42.pt` (the earlier local ten-epoch adaptive model). If absent, it falls back to `models/adaptive_sasrec_adaptive.pt` (one epoch locally). Check [API health](http://127.0.0.1:8000/api/health) for the loaded file, epoch, variant and device. The dashboard displays the epoch after inference. These local weights are separate from the matched Colab study.
+
+### Reproduce a prediction
+
+1. Select **Clear history** between examples. The initial history is empty. Search the catalog by raw ID, internal index (`idx:2760` or `#2760`), category (`cat:1171`), root (`root:1532`), department or demo name. Clicking a card appends its raw ID and runs inference. Repeated clicks count as repeated interactions.
+2. Alternatively, enter comma-separated raw IDs from oldest to newest or choose a sample visitor. Samples load up to five recent training items and the latest observed training hour, weekday and action. The visitor ID alone cannot generate recommendations.
+3. Set hour, day and last action. After manual edits select **Generate Top-10 Recommendations**. Midnight and Monday both retain their zero encodings. The dashboard sends the selected context across the sequence. The encoder uses the latest observed context.
+4. Check the accepted IDs and any skipped unknown IDs. The catalog previews the first three predictions and links to all ten. Editing inputs clears stale results. Late responses cannot overwrite a newer prediction.
+
+`POST /api/recommend` converts raw IDs to internal indices, retains the last 50 valid interactions for scoring and ranks the full catalog. A request with no known ID fails. Supplied context arrays must align with the IDs. Valid hours are 0-23, weekdays 0-6 and events `view`, `addtocart` or `transaction`. The UI calls the latter two Add to Cart and Purchase. For parity with the dashboard, explicitly send Wednesday, hour 15 and View. Omitting the hour array at the API defaults to 12.
+
+### How to read the cards
+
+- **Personal Care / Category 474 / Root 1452** combines an illustrative department with the observed numeric category and its root. Product names, departments and emojis are assigned for the demo. The model receives IDs and interaction context only.
+- **Novel Discovery** means the item was absent from the supplied valid history. **Repeat Interactivity** means it was present. This check uses the whole supplied history even when scoring truncates it to 50. Neither label describes the entire visitor lifetime.
+- **7d vel: 0.52** displays a saved seven-day weighted demand forecast of 0.52 points for this item across visitors. It is independent of the personal ranking score. It does not mean a 52% purchase probability or 0.52 sales. Dashboard clicks do not update the saved forecast.
+- **Score** orders candidate items. The gate meter averages feature-wise sequence weights and displays the complementary context weight. Neither is a calibrated probability. The timer measures backend inference request processing.
+
+`forecasting/forecast_demand.py` gives each daily view 0.1 points, cart addition 1 and transaction 3. For items with at least five interactions and positive recent activity, it uses the last 30 dataset dates, filling missing item dates with zero. It initializes the exponential moving average with the first value, then uses 0.3 times today's score plus 0.7 times the previous average. The saved forecast is seven times the final daily average, rounded to two decimals. The horizon starts after the dataset ends. The dashboard omits the badge for missing or zero forecasts.
+
+### Mapping and coverage
+
+`data/product_catalog.py` joins all 235,061 raw IDs to their one-based model indices. It reads the latest category assignment across both item property CSVs and follows parent links in `category_tree.csv`. Of 1,669 tree nodes and 25 roots, the mapped products cover 1,086 categories under 23 roots.
+
+| Products | Display rule |
+| ---: | --- |
+| 185,246 | Root selects a demo department, its direct branch selects a product type and emoji, category selects a series, and the raw ID distinguishes variants. |
+| 49,815 | Missing category. Keep the item ID, unknown category and package icon. |
+
+`data/demo_names.py` supplies the illustrative vocabulary. For example, items 3 and 19 share category 1171 and the Orion Wireless Headphones label. Item 4 shares root 1532 but belongs to category 1038 and displays as Vista Wireless Earbuds. The catalog uses 94 distinct icons including the fallback. Brands, colors and prices remain unset. Names and icons also appear in sample previews, recommendation cards and inventory. Display counts use all 2,756,101 raw events (2,664,312 views, 69,332 cart additions and 22,457 transactions), before training deduplication. The locally generated cache is `data/processed/product_catalog.json`.
+
+Run `python tests/test_backend.py` with local data and weights. With the service running, `node tests/test_catalog_click.cjs` checks rapid clicks, zero-valued context, reset and invalid IDs.
+
+## 6. Dashboard sensitivity tests
+
+The [14 selected histories](Team4B_Demo_Sequences.csv) are successful examples from a screen of 6,092 histories with three to five distinct items and a new next item in the same category. Under the dashboard defaults, 373 of the 6,092 targets appeared in the top ten and 41 ranked first. Selection favors successful cases. These figures are separate from the matched fusion evaluation.
+
+The [7,084 test rows](Team4B_Context_Tests.csv) contain 14 x 24 hours x 7 weekdays x 3 actions = 7,056 original-order predictions plus 28 order checks. Each history was reversed and separately had its first two clicks swapped at Wednesday 15:00, View. The [84 live API checks](Team4B_One_Change.csv) are a subset of those rows, six per history. All 84 matched the batch top ID, original target rank and same-category count.
+
+| Only change from Wednesday 15:00, View, original order | Comparisons | Changed first item | Share |
+| --- | ---: | ---: | ---: |
+| Hour | 322 | 65 | 20.2% |
+| Weekday | 84 | 26 | 31.0% |
+| Action | 28 | 2 | 7.1% |
+| Click order | 28 | 7 | 25.0% |
+
+These 462 comparisons isolate one change at a time. The other rows include the 14 baselines and combinations of changes. A weekday change can also change the derived weekend flag. A reversal changes which item is most recent.
+
+| Click IDs in order | Single change | Original target | Rank before and after |
+| --- | --- | ---: | --- |
+| 9271, 199217, 346518 | Hour 15 to 20 | 420255 | 2 to 1 |
+| 264604, 364073, 302289 | Wednesday to Thursday | 94121 | 1 to 6 |
+| 158905, 140006, 39717 | View to Add to Cart | 351912 | 1 to 2 |
+| 366029, 226143, 438484 | Reverse the clicks | 445351 | 1 to outside the top ten |
+
+The CSV tracks the recorded next ID even when the inputs are hypothetical. A miss means that ID fell outside the top ten. Relatedness counts top-ten products with the target's exact numeric category, including repeats. The tests show how rankings respond to inputs. They cannot establish what a visitor would actually do under changed conditions, general feature importance or an accuracy gain from adaptive gating.
