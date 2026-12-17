@@ -32,6 +32,37 @@ def load_data():
     return records, len(item_mapping)
 
 
+def load_neural_weights(model, checkpoint):
+    """Older neural checkpoints predate the unused popularity buffer."""
+    state = dict(checkpoint.get("model_state_dict", checkpoint))
+    state.setdefault("popularity_scores", model.popularity_scores)
+    model.load_state_dict(state)
+
+
+def eligible_records_for_eval(records):
+    return [r for r in records if len(r["train_items"]) >= 2]
+
+
+def evaluation_example(record, split):
+    """Return aligned observed history and the next item, never its context."""
+    if split not in ("validation", "test"):
+        raise ValueError(f"Invalid split: {split}")
+    try:
+        items, hours, weekdays, events = [
+            list(record["train_" + key]) for key in ("items", "hours", "weekdays", "events")
+        ]
+        if split == "test":
+            items.append(record["validation_item"])
+            hours.append(record["validation_hour"])
+            weekdays.append(record["validation_weekday"])
+            events.append(record["validation_event"])
+    except KeyError as exc:
+        raise ValueError(f"Missing {exc}. Rerun recommendation/preprocessing.py") from exc
+    if not len(items) == len(hours) == len(weekdays) == len(events):
+        raise ValueError("Misaligned history. Rerun recommendation/preprocessing.py")
+    return items, hours, weekdays, events, record[split + "_item"]
+
+
 def prepare_sequences(items, hours, weekdays, events):
     pad_len = MAX_SEQ_LEN - len(items)
     item_seq = [0] * pad_len + items
@@ -64,8 +95,7 @@ def evaluate_records(
     """Evaluate recommendation model on repeat-aware and novel-item tasks."""
     model.eval()
 
-    target_field = "validation_item" if split == "validation" else "test_item"
-    eligible_records = [r for r in records if len(r.get("train_items", [])) >= 2]
+    eligible_records = eligible_records_for_eval(records)
     total_users = len(eligible_records)
 
     repeat_hits = 0
@@ -85,22 +115,7 @@ def evaluate_records(
             targets = []
 
             for r in batch_records:
-                if split == "validation":
-                    h_items = list(r["train_items"])
-                    h_hours = list(r.get("train_hours", [0] * len(h_items)))
-                    h_weekdays = list(r.get("train_weekdays", [0] * len(h_items)))
-                    h_events = list(r.get("train_events", ["view"] * len(h_items)))
-                    target = r["validation_item"]
-                else:
-                    h_items = list(r["train_items"]) + [r["validation_item"]]
-                    last_h = r.get("train_hours", [0])[-1]
-                    last_w = r.get("train_weekdays", [0])[-1]
-                    h_hours = list(r.get("train_hours", [0] * len(r["train_items"]))) + [r.get("validation_hour", last_h)]
-                    h_weekdays = list(r.get("train_weekdays", [0] * len(r["train_items"]))) + [r.get("validation_weekday", last_w)]
-                    val_evt = r.get("validation_event", "view")
-                    h_events = list(r.get("train_events", ["view"] * len(r["train_items"]))) + [val_evt]
-                    target = r["test_item"]
-
+                h_items, h_hours, h_weekdays, h_events, target = evaluation_example(r, split)
                 s_i, s_h, s_w, s_wk, s_e = prepare_sequences(
                     h_items[-MAX_SEQ_LEN:],
                     h_hours[-MAX_SEQ_LEN:],
@@ -125,7 +140,7 @@ def evaluate_records(
             scores = model.calculate_scores(user_repr)
 
             # Repeat-aware evaluation
-            all_top = torch.topk(scores, k=k, dim=1).indices + 1
+            all_top = torch.topk(scores, k=min(k, scores.size(1)), dim=1).indices + 1
             repeat_hits, repeat_ndcg = update_metric_totals(
                 all_top.cpu(), targets, repeat_hits, repeat_ndcg
             )
@@ -144,7 +159,7 @@ def evaluate_records(
                             novel_scores[i, item - 1] = float("-inf")
 
                 batch_novel_scores = novel_scores[novel_batch_indices]
-                batch_novel_top = torch.topk(batch_novel_scores, k=k, dim=1).indices + 1
+                batch_novel_top = torch.topk(batch_novel_scores, k=min(k, scores.size(1)), dim=1).indices + 1
                 novel_batch_targets = [targets[i] for i in novel_batch_indices]
 
                 novel_hits, novel_ndcg = update_metric_totals(
@@ -189,7 +204,7 @@ def main():
     parser.add_argument("--split", choices=("validation", "test"), default="test")
     parser.add_argument("--k", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=128)
-    parser.add_argument("--variant", "--fusion-mode", dest="variant", type=str, default="adaptive",
+    parser.add_argument("--variant", "--fusion-mode", dest="variant", type=str, default=None,
                         choices=["popularity", "sequential_only", "context_only", "fixed", "concat", "adaptive"])
     args = parser.parse_args()
 
@@ -204,12 +219,14 @@ def main():
 
     records, num_items = load_data()
 
-    variant = args.variant
+    variant = args.variant or "adaptive"
     checkpoint = None
     if checkpoint_path.exists() and variant != "popularity":
         print(f"Loading checkpoint from: {checkpoint_path}")
         checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
-        variant = checkpoint.get("variant", checkpoint.get("fusion_mode", args.variant))
+        variant = checkpoint.get("variant", checkpoint.get("fusion_mode", variant))
+        if args.variant and variant != args.variant:
+            raise ValueError(f"Requested {args.variant}, checkpoint contains {variant}")
 
     model = AdaptiveContextSASRec(
         num_items=num_items,
@@ -222,10 +239,7 @@ def main():
         print("Initializing popularity scores from training interactions...")
         model.load_training_popularity(SEQUENCE_FILE)
     elif checkpoint is not None:
-        if "model_state_dict" in checkpoint:
-            model.load_state_dict(checkpoint["model_state_dict"], strict=False)
-        else:
-            model.load_state_dict(checkpoint, strict=False)
+        load_neural_weights(model, checkpoint)
     else:
         if not checkpoint_path.exists():
             raise FileNotFoundError(f"Checkpoint not found at: {checkpoint_path}")
@@ -279,7 +293,7 @@ def main():
         "popularity_baseline": popularity_metrics,
     }
 
-    out_file = RESULTS_DIR / f"adaptive_sasrec_{variant}_{args.split}_evaluation.json"
+    out_file = RESULTS_DIR / f"adaptive_sasrec_{variant}_{args.split}_evaluation_v2.json"
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     with open(out_file, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2)

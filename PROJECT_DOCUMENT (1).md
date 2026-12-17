@@ -8,7 +8,9 @@
 
 **Project type:** Final-year project (team of three)
 
-**Status snapshot:** 8 November 2026
+**Current implementation, 17 December 2026.** The [updated project documentation](project_documentation.md) supersedes the historical preprocessing, evaluation and benchmark descriptions below. Removing 460 duplicates left 199,983 retained visitors, 120,372 training and evaluation users, and 742,089 training pairs. The matched three-seed fixed versus adaptive pilot verified execution only. Neither variant recorded a hit on 100 validation users. Full training is pending.
+
+**Historical snapshot:** 8 November 2026
 
 **Document status convention:**
 - **Implemented and executed:** code was run and output was observed.

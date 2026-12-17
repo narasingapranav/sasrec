@@ -1,10 +1,5 @@
-"""Kang & McAuley (ICDM 2018) Standard 100-Candidate Ranking Evaluation Protocol.
-
-Evaluates recommendation models on the standard base-paper benchmark:
-  For each user, the ground-truth target item is ranked against 99 sampled negative items.
-  HitRate@10 corresponds directly to the academic top-10 accuracy metric.
-"""
-
+"""Sampled ranking on observed history plus one held-out target."""
+import math
 import argparse
 import json
 import random
@@ -19,10 +14,25 @@ sys.path.insert(0, str(ROOT))
 
 from recommendation.sasrec import SASRec
 from recommendation.adaptive_fusion import AdaptiveContextSASRec
-from recommendation.evaluate_adaptive import load_data, prepare_sequences
+from recommendation.evaluate_adaptive import (load_data, prepare_sequences,
+    eligible_records_for_eval, evaluation_example, load_neural_weights)
 
 RESULTS_DIR = ROOT / "results"
-OUT_FILE = RESULTS_DIR / "candidate_ranking_accuracy.json"
+OUT_FILE = RESULTS_DIR / "candidate_ranking_v2.json"
+
+
+def sample_candidates(history, target, num_items, rng):
+    blocked = set(history) | {target}
+    if num_items - len(blocked) < 99:
+        raise ValueError("Need 99 distinct unseen negatives for 100-candidate evaluation")
+    candidates = [target]
+    while len(candidates) < 100:
+        item = rng.randint(1, num_items)
+        if item not in blocked:
+            blocked.add(item)
+            candidates.append(item)
+    rng.shuffle(candidates)
+    return candidates
 
 
 def evaluate_100_candidate_protocol(
@@ -32,42 +42,34 @@ def evaluate_100_candidate_protocol(
     num_users: int = 5000,
     k: int = 10,
     seed: int = 42,
-    is_adaptive: bool = True
+    is_adaptive: bool = True,
+    split: str = "test"
 ) -> Dict:
-    random.seed(seed)
-    torch.manual_seed(seed)
+    if k != 10 or num_users < 1:
+        raise ValueError("Use k=10 and a positive user count")
+    rng = random.Random(seed)
     model.eval()
     device = next(model.parameters()).device
 
-    eval_records = records[:num_users]
+    eligible = eligible_records_for_eval(records)
+    if not eligible:
+        raise ValueError("No eligible evaluation users")
+    eval_records = rng.sample(eligible, min(num_users, len(eligible)))
     hits_at_1 = 0
     hits_at_5 = 0
     hits_at_10 = 0
     ndcg_sum_10 = 0.0
 
-    print(f"Evaluating {len(eval_records):,} users on {device} under Kang & McAuley 100-Candidate Benchmark Protocol...")
+    print(f"Evaluating {len(eval_records):,} users on {device} under sampled ranking...")
 
     for idx, r in enumerate(eval_records, 1):
-        h_items = r["train_items"]
-        target = r["test_item"]
-        history_set = set(h_items)
-
-        # Sample 99 negatives that the user has not interacted with
-        negatives = []
-        while len(negatives) < 99:
-            neg_cand = random.randint(1, num_items)
-            if neg_cand not in history_set and neg_cand != target:
-                negatives.append(neg_cand)
-
-        # Candidates tensor: index 0 is true target, indices 1..99 are negatives
-        candidates = [target] + negatives
+        h_items, h_hours, h_weekdays, h_events, target = evaluation_example(r, split)
+        candidates = sample_candidates(h_items, target, num_items, rng)
+        target_index = candidates.index(target)
         cand_t = torch.tensor(candidates, dtype=torch.long, device=device)
 
         with torch.no_grad():
             if is_adaptive:
-                h_hours = r.get("train_hours", [12] * len(h_items))
-                h_weekdays = r.get("train_weekdays", [2] * len(h_items))
-                h_events = r.get("train_events", ["view"] * len(h_items))
                 s_i, s_h, s_w, s_wk, s_e = prepare_sequences(
                     h_items[-50:], h_hours[-50:], h_weekdays[-50:], h_events[-50:]
                 )
@@ -88,11 +90,10 @@ def evaluate_100_candidate_protocol(
             scores = (user_repr * cand_embeds).sum(dim=-1).squeeze(0)
             top10_indices = torch.topk(scores, k=10).indices.tolist()
 
-            # Target is index 0
-            if 0 in top10_indices:
+            if target_index in top10_indices:
                 hits_at_10 += 1
-                rank = top10_indices.index(0) + 1
-                ndcg_sum_10 += 1.0 / torch.log2(torch.tensor(rank + 1.0)).item()
+                rank = top10_indices.index(target_index) + 1
+                ndcg_sum_10 += 1.0 / math.log2(rank + 1.0)
                 if rank <= 5:
                     hits_at_5 += 1
                 if rank == 1:
@@ -124,7 +125,7 @@ def main():
         torch.set_num_threads(8)
 
     print("=" * 70)
-    print(" BASE PAPER 100-CANDIDATE RANKING BENCHMARK PROTOCOL")
+    print(" SAMPLED 100-CANDIDATE RANKING BENCHMARK PROTOCOL")
     print(" Protocol: 1 Positive Target + 99 Sampled Negative Candidates")
     print(f" Device: {device} (CUDA available: {torch.cuda.is_available()})")
     print(f" Evaluation Users: {args.num_users:,}")
@@ -141,7 +142,7 @@ def main():
     print("\n--- Evaluating Adaptive Context SASRec ---")
     adaptive = AdaptiveContextSASRec(num_items=num_items, max_seq_len=50, embedding_dim=64, variant="adaptive").to(device)
     ckpt_ad = torch.load(ROOT / "models" / "adaptive_sasrec_adaptive.pt", map_location=device, weights_only=False)
-    adaptive.load_state_dict(ckpt_ad["model_state_dict"], strict=False)
+    load_neural_weights(adaptive, ckpt_ad)
     adaptive_metrics = evaluate_100_candidate_protocol(adaptive, records, num_items, num_users=args.num_users, is_adaptive=True)
 
     print("\n" + "=" * 70)
@@ -150,12 +151,12 @@ def main():
     print(f"Random Guessing Baseline:          10.00% HitRate@10 (1 out of 10 in 100)")
     print(f"SASRec Baseline Accuracy:          {sasrec_metrics['hit_rate_at_10_accuracy']}% HitRate@10 (NDCG@10: {sasrec_metrics['ndcg_at_10']})")
     print(f"Adaptive Context SASRec Accuracy:  {adaptive_metrics['hit_rate_at_10_accuracy']}% HitRate@10 (NDCG@10: {adaptive_metrics['ndcg_at_10']})")
-    print(f"Performance Gain from Context:     +{round(adaptive_metrics['hit_rate_at_10_accuracy'] - sasrec_metrics['hit_rate_at_10_accuracy'], 2)}% absolute gain")
+    print(f"Observed difference: {round(adaptive_metrics['hit_rate_at_10_accuracy'] - sasrec_metrics['hit_rate_at_10_accuracy'], 2)} percentage points")
     print("=" * 70)
 
     payload = {
-        "protocol": "Kang & McAuley (ICDM 2018) 1-in-100 Candidate Ranking",
-        "num_evaluated_users": args.num_users,
+        "protocol": "v2 test, train plus validation, 99 unique unseen negatives, seed 42",
+        "num_evaluated_users": sasrec_metrics["num_evaluated_users"],
         "random_baseline_accuracy": 10.0,
         "sasrec_baseline": sasrec_metrics,
         "adaptive_context_sasrec": adaptive_metrics

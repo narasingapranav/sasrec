@@ -3,7 +3,9 @@
 **Department of Computer Science & Engineering**  
 **Final Year B.Tech Capstone Project — Academic Year 2026–2027**  
 **Submission Date:** 10 November 2026  
-**Last Updated:** 02 December 2026  
+**Last Updated:** 17 December 2026
+
+**Recommendation update.** See the [current protocol and reproduction commands](../project_documentation.md). The three-seed fixed versus adaptive validation pilot recorded zero hits for both variants on 100 users. Full matched training is pending. Neural scores in the earlier benchmark section predate the cleaning, context and mask corrections.
 
 ---
 
@@ -25,7 +27,7 @@
 
 ## 2. System Architecture
 
-The system is designed as an end-to-end, multi-tier intelligent e-commerce architecture. The central intelligence core is the **Adaptive Context Fusion Sequential Recommendation Engine**, which feeds predicted user intent and product popularity forward into downstream operations: **Demand Forecasting**, **Inventory Stockout Risk Prevention**, and **Predictive Cache Preloading**.
+RetailRocket events feed two paths. The recommender ranks products for a visitor. Daily product event counts drive demand forecasting, inventory assessment and offline cache preloading.
 
 ```mermaid
 flowchart TD
@@ -46,7 +48,7 @@ flowchart TD
     end
 
     subgraph Layer3["3. Downstream E-commerce Intelligence Layer"]
-        K --> L["Demand Aggregator & Forecaster\n(forecasting/aggregate_demand.py)"]
+        A --> L["Demand Aggregator & Forecaster\n(forecasting/aggregate_demand.py)"]
         L --> M["Inventory Stockout Risk Engine\n(Safety Stock & Reorder Point ROP)"]
         L --> N["Predictive Cache Preloader\n(Redis Simulation: Demand vs LRU)"]
     end
@@ -85,13 +87,14 @@ Input: Raw interaction logs E = {(user, item, event, timestamp)}
 Output: Sequences dataset S = {visitorid, train_items, val_item, test_item, context}
 
 1. Group all events by visitorid: U_u = {e_1, e_2, ..., e_n}
-2. Sort U_u in strictly ascending order by timestamp
+2. Remove identical events including transaction ID, then stable-sort by timestamp
 3. Filter out users where |U_u| < 3
 4. For each eligible user:
      Set test_target = e_n
      Set val_target  = e_{n-1}
      Set train_items = {e_1, e_2, ..., e_{n-2}}
-     Extract train_hours, train_weekdays, train_events from train_items
+     Store hour and weekday (UTC+05:30) and action for training and both holdouts
+     Predict validation from training, then test from training plus observed validation
 5. Save sequences to sequences.jsonl with contiguous 1-indexed item IDs
 ```
 
@@ -283,29 +286,31 @@ sequenceDiagram
 
 ## 6. Implementation & Final Evaluation Status (End-to-End System Complete)
 
-All core research, 10-epoch GPU training, benchmark validation, downstream operational analytics, full 235,061-item catalog alignment, and the FastAPI + Web Dashboard are implemented and verified:
+The dataset row reflects the current preprocessing run. The earlier GPU training and neural benchmark rows are historical.
 
 | Target Milestone Item | Required Specification | Implemented & Verified Reality | Verification Evidence |
 | :--- | :--- | :--- | :--- |
-| **Real Dataset Ingestion** | RetailRocket eCommerce Dataset | 2,756,101 raw interactions; 200,028 eligible users ($\ge 3$ events); 120,416 training/eval users (742,473 prefix-target examples); 235,061 contiguous items | `data/processed/sequences.jsonl`<br>`data/processed/item_mapping.json` |
+| **Real Dataset Ingestion** | RetailRocket eCommerce Dataset | 2,756,101 raw interactions; 460 duplicates removed, 199,983 eligible users ($\ge 3$ events); 120,372 training/eval users (742,089 prefix-target examples); 235,061 contiguous items | `data/processed/sequences.jsonl`<br>`data/processed/item_mapping.json` |
 | **Sequential Baseline Model** | SASRec (Kang & McAuley 2018) | 2 Transformer blocks, 2 attention heads, $d=64$, causal mask | `recommendation/sasrec.py` |
 | **Context Fusion Engine** | Temporal + Behavioural Gating | Hour (1-24), Weekday (1-7), Weekend (1-2), Event (1-3) projected to $d=64$ with learnable convex gating $g \in (0, 1)^d$ | `recommendation/context_encoder.py`<br>`recommendation/adaptive_fusion.py` |
 | **Vectorized Loader & GPU Training** | Scalable Training Pipeline | Vectorized loader (~55s/epoch; 38.2 min/epoch CPU) + **10-epoch NVIDIA T4 GPU training** (`batch_size=128`, `lr=0.0004`, BPR loss `0.2744 -> 0.022052`, 92.0% reduction) | `recommendation/train_adaptive.py`<br>`models/adaptive_sasrec_adaptive.pt` |
-| **Evaluation Protocol & Benchmarks** | Zero-Leakage + 100-Candidate Ranking | **Full-Corpus Repeat Recall@10: 27.43% (NDCG@10: 0.1873)**; **100-Candidate HitRate@10: 75.38% (NDCG@10: 0.6402)** across 5,000 users (+9.60% over SASRec) | `results/candidate_ranking_accuracy.json`<br>`docs/model_evaluation_metrics.png` |
+| **Evaluation Protocol & Benchmarks** | Historical ranking results | **Full-Corpus Repeat Recall@10: 27.43% (NDCG@10: 0.1873)**; **100-Candidate HitRate@10: 75.38% (NDCG@10: 0.6402)** across 5,000 users (+9.60% over SASRec) | `results/candidate_ranking_accuracy.json`<br>`docs/model_evaluation_metrics.png` |
 | **Ablation Suite** | Systematic Ablation Grid | 5 configurations (`sequential_only`, `context_only`, `fixed`, `concat`, `adaptive`) across 3 seeds (`42, 43, 44`) | `experiments/run_grid.py` |
 | **Downstream Operational Modules** | Forecasting, Inventory, Caching | 68,529 products audited (66,930 HIGH risk, 1,593 MEDIUM, 6 LOW; 1,370,882 units with explicit `SIMULATED_STOCK_LEVEL`); 50K-request Predictive vs LRU cache benchmarks (200/500/1000/2000 keys) | `results/inventory_assessment_report.json`<br>`results/cache_benchmark_results.json` |
 | **Catalog, Backend & Redesigned UI** | Production Serving & UI | 235,061-item catalog (`185,246` aligned to real RetailRocket `categoryid`), FastAPI gateway (`<20ms` inference typical), custom-CSS dashboard + Catalog Browser | `data/product_catalog.py`<br>`backend/app.py`<br>`backend/dashboard.html` |
 
-### Empirical Benchmarks (10-Epoch GPU Training & Academic Evaluation)
+### Historical benchmarks before protocol corrections
 
-#### A. Kang & McAuley (ICDM 2018) 100-Candidate Ranking Protocol (5,000 Holdout Users / 500,000 Decisions)
+The two models used different training budgets. The difference of 9.60 percentage points cannot isolate the gate.
+
+#### A. Earlier sampled 100-candidate ranking (5,000 Holdout Users / 500,000 Decisions)
 | Model Architecture | HitRate@10 (Accuracy) | NDCG@10 | Hits@10 | Gain vs SASRec |
 | :--- | :---: | :---: | :---: | :---: |
 | Random Guessing Baseline | 10.00% | 0.0450 | 500 | — |
 | SASRec Baseline (Base Paper) | 65.78% | 0.4947 | 3,289 | Baseline |
-| **Proposed AdaptiveContextSASRec (10 Epochs, T4 GPU)** | **75.38%** | **0.6402** | **3,769** | **+9.60% HitRate / +29.41% Rel. NDCG** |
+| **Proposed AdaptiveContextSASRec (10 Epochs, T4 GPU)** | **75.38%** | **0.6402** | **3,769** | **+9.60 percentage points HitRate / +29.41% Rel. NDCG** |
 
-- **Confusion Matrix (500,000 candidate decisions):** `TP = 3,769`, `FN = 1,231`, `FP = 46,231`, `TN = 448,769` → **Overall Binary Decision Accuracy: 90.51%**, **Specificity: 90.66%** (+480 more target purchases ranked in Top-10 vs SASRec).
+- **Confusion Matrix (500,000 candidate decisions):** `TP = 3,769`, `FN = 1,231`, `FP = 46,231`, `TN = 448,769` → **Overall Binary Decision Accuracy: 90.51%**, **Specificity: 90.66%** (+480 more target interactions ranked in Top-10 vs SASRec).
 - **Full-Corpus (235,061-item) 10-Epoch Repeat-Aware Split:** `Repeat Recall@10 = 0.274291 (27.43%)`, `Repeat NDCG@10 = 0.187314`.
 - **Epoch-1 Baseline Comparison (120,416-User CPU Split):** Train-only Popularity (`Repeat R@10: 0.006187`, `Novel R@10: 0.002878`) vs 1-Epoch SASRec (`Repeat R@10: 0.127458`, `Novel R@10: 0.009986`) vs 10-Epoch AdaptiveContextSASRec (`Repeat R@10: 0.274291`, +44.3x over Popularity).
 - **Visual Documentation Artifacts:** [docs/model_evaluation_metrics.png](model_evaluation_metrics.png) / `.svg` (4-panel chart) and [docs/system_architecture.png](system_architecture.png) / `.svg` (4-tier architecture).

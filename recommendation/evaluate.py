@@ -7,6 +7,7 @@ from pathlib import Path
 import torch
 
 from recommendation.sasrec import SASRec
+from recommendation.evaluate_adaptive import eligible_records_for_eval, evaluation_example
 from recommendation.popularity import (
     build_popularity_ranking,
     popularity_recommendations,
@@ -120,10 +121,7 @@ def main():
         if args.split == "validation"
         else "test_item"
     )
-    eligible_records = [
-        record for record in records
-        if len(record["train_items"]) >= 2
-    ]
+    eligible_records = eligible_records_for_eval(records)
 
     print("Evaluation users:", len(eligible_records))
 
@@ -149,13 +147,10 @@ def main():
 
             for record in batch_records:
 
-                history_items = list(record["train_items"])
-                if target_field == "test_item":
-                    history_items.append(record["validation_item"])
-
+                history_items, _, _, _, target = evaluation_example(record, args.split)
                 sequences.append(prepare_sequence(history_items))
                 histories.append(set(history_items))
-                targets.append(record[target_field])
+                targets.append(target)
 
             sequences = torch.tensor(
                 sequences,
@@ -277,7 +272,7 @@ def main():
     }
     results_file = (
         RESULTS_DIR
-        / f"sasrec_baseline_{args.split}_evaluation.json"
+        / f"sasrec_baseline_{args.split}_evaluation_v2.json"
     )
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     with results_file.open("w", encoding="utf-8") as file:

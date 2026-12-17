@@ -16,6 +16,7 @@ class SASRec(nn.Module):
     ):
         super().__init__()
 
+        self.num_heads = num_heads
         self.num_items = num_items
         self.max_seq_len = max_seq_len
 
@@ -86,11 +87,12 @@ class SASRec(nn.Module):
             diagonal=1
         )
 
-        # Causal mask alone avoids PyTorch MHA all-masked NaN in eval mode
-        x = self.transformer(
-            x,
-            mask=causal_mask
-        )
+        # Real queries cannot read padding. A padded query can attend to
+        # itself so even the first row has a finite softmax in every layer.
+        blocked = causal_mask | sequences.eq(0).unsqueeze(1)
+        blocked.diagonal(dim1=1, dim2=2).fill_(False)
+        mask = blocked.repeat_interleave(self.num_heads, dim=0)
+        x = self.transformer(x, mask=mask)
 
         x = self.layer_norm(x)
 

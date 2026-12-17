@@ -41,7 +41,7 @@ class SASRecDataset(Dataset):
         self.max_seq_len = max_seq_len
         self.return_context = return_context
         self.vectorized_negatives = vectorized_negatives
-        self.rng = random.Random(seed)
+        self.reset_sampling(seed)
 
         self.users_items = []
         self.users_hours = []
@@ -60,6 +60,11 @@ class SASRecDataset(Dataset):
                 if len(items) < 2:
                     continue
 
+                if len(set(items)) >= num_items:
+                    raise ValueError("No unseen training negative exists for this visitor")
+                if return_context and any(len(record.get(key, [])) != len(items)
+                                          for key in ("train_hours", "train_weekdays", "train_events")):
+                    raise ValueError("Missing or misaligned training context. Rerun preprocessing.")
                 self.users_items.append(items)
                 self.users_hours.append(record.get("train_hours", [0] * len(items)))
                 self.users_weekdays.append(record.get("train_weekdays", [0] * len(items)))
@@ -83,9 +88,13 @@ class SASRecDataset(Dataset):
         if self.vectorized_negatives:
             self.resample_negatives()
 
+    def reset_sampling(self, seed):
+        self.rng = random.Random(seed)
+        self.generator = torch.Generator().manual_seed(seed)
+
     def resample_negatives(self):
         """Vectorized generation of negative items with fast collision resolution (<0.15s)."""
-        raw_negatives = torch.randint(1, self.num_items + 1, (self.total_examples,), dtype=torch.long)
+        raw_negatives = torch.randint(1, self.num_items + 1, (self.total_examples,), dtype=torch.long, generator=self.generator)
 
         # Collision resolution against user historical interactions
         for idx in range(self.total_examples):
@@ -120,10 +129,8 @@ class SASRecDataset(Dataset):
             negative_item = self.negatives_tensor[index]
         else:
             negative_item = self.rng.randint(1, self.num_items)
-            attempts = 0
-            while negative_item in history and attempts < 100:
+            while negative_item in history:
                 negative_item = self.rng.randint(1, self.num_items)
-                attempts += 1
             negative_item = torch.tensor(negative_item, dtype=torch.long)
 
         item_tensor = torch.tensor(item_sequence, dtype=torch.long)
@@ -144,7 +151,7 @@ class SASRecDataset(Dataset):
         # Weekday: raw 0..6 -> map to 1..7, padding = 0
         weekday_sequence = [0] * pad_len + [w + 1 for w in weekdays]
 
-        # Weekend indicator: 1 if weekday is 5 or 6 (Sat/Sun), 0 otherwise. Padding = 0
+        # Weekend indicator: 2 if weekday is 5 or 6 (Sat/Sun), 1 otherwise. Padding = 0
         weekend_sequence = [0] * pad_len + [2 if w in (5, 6) else 1 for w in weekdays]
 
         # Event: 1=view, 2=addtocart, 3=transaction, padding = 0

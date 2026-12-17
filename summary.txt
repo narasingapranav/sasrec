@@ -7,7 +7,60 @@ Adaptive Context Fusion for Sequential Recommendation
 Full system title:
 Adaptive AI-Driven E-commerce Recommendation, Demand Forecasting, Inventory Management and Predictive Caching System
 
-Status snapshot: 8 November 2026
+CURRENT RECOMMENDATION PIPELINE | 17 DECEMBER 2026
+=================================================
+This update supersedes the earlier preprocessing, evaluation and grid instructions.
+Earlier scores below are historical. See project_documentation.md for the protocol.
+
+- Preprocessing v2 normalizes actions and counts invalid fields, unsupported actions
+  and duplicates. UTC+05:30 reproduces local time across machines. Ties keep CSV
+  order. The duplicate key includes visitor, timestamp, item, action and transaction
+  ID. Repeated visits and distinct transactions remain. Invalid/unsupported rows
+  were both zero. Removing 460 duplicates from 2,756,101 left 2,755,641 events.
+- The item mapping is unchanged (235,061 products). Of 1,407,580 visitors, 199,983
+  retained at least three events. There are 942,072 training interactions,
+  120,372 visitors with two or more training items and 742,089 prefix pairs.
+  Schema 2 metadata records counts and timezone. The former local processed files
+  were backed up under data/processed/before_schema2 before this run.
+- Holdouts now include actual hour, weekday and action. Validation reads training
+  history only. Test appends the validation interaction and its real context.
+  Missing validation context and misaligned histories raise errors. Target
+  context is excluded. The split is chronological per visitor with a known catalogue.
+- The dataset uses seeded independent negative sampling, rejects exhausted
+  catalogues and checks training alignment. SASRec masks padding and future keys.
+  The padded query diagonal stays open to prevent undefined attention.
+- Both full and sampled evaluators use the same minimum history and split logic.
+  Sampled ranking randomly selects eligible visitors and shuffles the target with
+  99 unique unseen negatives using a local seed. Too few negatives raise an error.
+  Repeat-aware ranking keeps revisits. Novel ranking excludes repeated targets
+  and masks seen items. Versioned neural reports protect old outputs. Explicit
+  adaptive variant mismatches fail. Legacy weights may omit the popularity buffer.
+- Full popularity reference on 104,033 training products gave 790/120,372 hits
+  on validation and 745/120,372 on test. Novel hits were 208/59,473 and 162/56,286.
+- The grid validates run settings and pairs fixed 50/50 and learned fusion by seed.
+  Encoder initialization, shuffle, dropout seed, epoch negatives, Adam, BPR,
+  gradient clipping, batch size, epochs, users and full catalogue are matched.
+  Config, code and data hashes isolate checkpoints under models/grid_v2. Validation
+  and test share weights and save separate results/grid_v2 reports with actual
+  settings, means, standard deviations and adaptive minus fixed deltas by seed.
+- CPU smoke run 283123cfc7a5390b used seeds 42/43/44, 2,000 random training pairs,
+  100 validation visitors (50 novel), one epoch, batch 128, lr 0.0005. Both models
+  had zero top-ten hits. No winner established. Eight regression tests and five
+  original scripts passed. A 12-user legacy checkpoint check exercised sampled
+  ranking. The backend still uses old weights and masking can change predictions.
+- Full matched training and final neural test remain pending. The earlier 75.38%
+  versus 65.78% sampled comparison cannot isolate the gate. Never mix those
+  numbers or the old 27.43% catalogue result with this protocol.
+
+python -m recommendation.preprocessing
+python -m unittest discover -s tests -p test_protocol.py
+python -m experiments.run_grid --variants fixed adaptive --quick-test --batch-size 128 --num-threads 4
+
+Example full run after selecting settings on validation
+python -m experiments.run_grid --variants fixed adaptive --seeds 42 43 44 --epochs 10 --batch-size 128 --lr 0.0004 --eval-split validation
+python -m experiments.run_grid --variants fixed adaptive --seeds 42 43 44 --epochs 10 --batch-size 128 --lr 0.0004 --eval-split test
+
+HISTORICAL LOG | Original snapshot 8 November 2026 and subsequent entries
 
 
 DOCUMENT PURPOSE AND STATUS CONVENTION

@@ -4,13 +4,13 @@ Trains and evaluates all ablation configurations on CPU:
   - Variants: 'sequential_only', 'context_only', 'fixed', 'concat', 'adaptive' (and 'popularity')
   - Seeds: 42, 43, 44
   - CPU-optimized Hyperparameters: batch_size=32, lr=0.0005, num_threads=8
-  - Checkpoints: models/adaptive_sasrec_{variant}_seed{seed}.pt
+  - Checkpoints: models/grid_v2/<run>/adaptive_sasrec_{variant}_seed{seed}.pt
   - Evaluation: Validation split (Repeat-aware & Novel-item Recall@10, NDCG@10)
 """
 
 import argparse
 import json
-import os
+import hashlib
 import random
 import sys
 import time
@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT))
 
 from recommendation.adaptive_fusion import AdaptiveContextSASRec, SUPPORTED_VARIANTS
 from recommendation.dataset import SASRecDataset
-from recommendation.evaluate_adaptive import evaluate_records, load_data
+from recommendation.evaluate_adaptive import evaluate_records, load_data, eligible_records_for_eval
 
 SEQUENCE_FILE = ROOT / "data" / "processed" / "sequences.jsonl"
 MAPPING_FILE = ROOT / "data" / "processed" / "item_mapping.json"
@@ -120,17 +120,18 @@ def run_experiment_cell(
     eval_split: str,
     device: torch.device,
     force: bool = False,
+    checkpoint_dir: Path = MODEL_DIR / "grid_v2",
     max_train_samples: Optional[int] = None
 ) -> Dict:
     """Train and evaluate a single grid cell (variant, seed)."""
     set_seed(seed)
-    MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    checkpoint_dir.mkdir(parents=True, exist_ok=True)
     checkpoint_name = f"adaptive_sasrec_{variant}_seed{seed}.pt"
-    checkpoint_path = MODEL_DIR / checkpoint_name
+    checkpoint_path = checkpoint_dir / checkpoint_name
 
     print("\n" + "=" * 70)
     print(f" EXPERIMENT CELL: Variant='{variant}' | Seed={seed}")
-    print(f" Checkpoint: models/{checkpoint_name}")
+    print(f" Checkpoint: {checkpoint_path}")
     print(f" Hyperparameters: batch_size={batch_size}, lr={lr}, epochs={epochs}")
     print("=" * 70)
 
@@ -167,7 +168,7 @@ def run_experiment_cell(
         return {
             "variant": variant,
             "seed": seed,
-            "checkpoint": str(checkpoint_path),
+            "checkpoint": checkpoint_path.relative_to(ROOT).as_posix(),
             "epochs": 0,
             "final_loss": 0.0,
             "eval_split": eval_split,
@@ -202,7 +203,7 @@ def run_experiment_cell(
         # Prepare dataloader (optionally subsampled for testing)
         train_ds = dataset
         if max_train_samples is not None and max_train_samples < len(dataset):
-            indices = list(range(max_train_samples))
+            indices = random.Random(42).sample(range(len(dataset)), max_train_samples)
             train_ds = Subset(dataset, indices)
             print(f"Subsampled dataset to {len(train_ds):,} examples for testing.")
 
@@ -210,6 +211,7 @@ def run_experiment_cell(
             train_ds,
             batch_size=batch_size,
             shuffle=True,
+            generator=torch.Generator().manual_seed(seed),
             num_workers=2 if device.type == "cuda" else 0,
             pin_memory=True if device.type == "cuda" else False
         )
@@ -217,9 +219,12 @@ def run_experiment_cell(
         completed_epochs = epochs
         model_loss = 0.0
 
+        # Gate initialization consumes extra random draws. Restart dropout,
+        # negative sampling and shuffle independently for each paired cell.
+        set_seed(seed)
+        dataset.reset_sampling(seed)
         for epoch in range(1, epochs + 1):
-            if epoch > 1 and hasattr(dataset, "resample_negatives"):
-                dataset.resample_negatives()
+            dataset.resample_negatives()
 
             t0 = time.time()
             epoch_loss = train_single_epoch(
@@ -279,7 +284,7 @@ def run_experiment_cell(
     return {
         "variant": variant,
         "seed": seed,
-        "checkpoint": str(checkpoint_path),
+        "checkpoint": checkpoint_path.relative_to(ROOT).as_posix(),
         "epochs": completed_epochs,
         "final_loss": model_loss,
         "eval_split": eval_split,
@@ -322,12 +327,28 @@ def aggregate_grid_results(results_list: List[Dict]) -> Dict:
     return summary
 
 
-def save_summary_table(summary: Dict, output_path: Path, eval_split: str):
+def paired_differences(results):
+    cells = {(row["variant"], row["seed"]): row for row in results}
+    pairs = []
+    for seed in sorted({row["seed"] for row in results}):
+        fixed = cells.get(("fixed", seed))
+        adaptive = cells.get(("adaptive", seed))
+        if not fixed or not adaptive:
+            continue
+        delta = {"seed": seed}
+        for task in ("repeat_aware", "novel_item"):
+            for metric in ("recall", "ndcg"):
+                delta[f"{task}_{metric}"] = adaptive[task][metric] - fixed[task][metric]
+        pairs.append(delta)
+    return pairs
+
+
+def save_summary_table(summary: Dict, output_path: Path, eval_split: str, config):
     """Save markdown summary table with mean +/- std."""
     lines = [
         f"# Ablation Grid Experiment Summary ({eval_split.upper()} Split)",
         "",
-        f"**Configurations:** 3 fixed random seeds (42, 43, 44), batch_size=32, lr=0.0005, num_threads=8",
+        f"Run settings `{json.dumps(config)}`",
         "",
         "| Variant | Repeat Recall@10 | Repeat NDCG@10 | Novel Recall@10 | Novel NDCG@10 | Avg Loss |",
         "| :--- | :---: | :---: | :---: | :---: | :---: |"
@@ -383,6 +404,12 @@ def main():
 
     variants = list(SUPPORTED_VARIANTS.keys()) if "all" in args.variants else args.variants
     seeds = args.seeds
+    if len(set(seeds)) != len(seeds) or len(set(variants)) != len(variants):
+        parser.error("Use distinct seeds and variants")
+    if min(args.epochs, args.batch_size, args.lr) <= 0 or (
+        args.max_train_samples is not None and args.max_train_samples <= 0
+    ):
+        parser.error("Epochs, batch size, learning rate and sample limit must be positive")
 
     print("=" * 70)
     print(" ABLATION GRID EXPERIMENT SUITE")
@@ -395,10 +422,14 @@ def main():
 
     records, num_items = load_data()
 
+    metadata = json.loads(SEQUENCE_FILE.with_name("metadata.json").read_text())
+    if metadata.get("schema_version") != 2:
+        raise ValueError("Rerun recommendation/preprocessing.py before training")
+    records = eligible_records_for_eval(records)
     if args.quick_test:
         print("[QUICK-TEST MODE ENABLED] Limiting training and evaluation for fast verification.")
         args.max_train_samples = 2000
-        records = records[:200]
+        records = random.Random(42).sample(records, min(100, len(records)))
 
     print("\nLoading dataset with vectorized negative sampling...")
     dataset = SASRecDataset(
@@ -409,6 +440,21 @@ def main():
         seed=42
     )
 
+    config = {
+        "variants": variants, "seeds": seeds, "epochs": args.epochs,
+        "batch_size": args.batch_size, "lr": args.lr, "num_threads": args.num_threads,
+        "device": str(device), "torch": str(torch.__version__), "eval_split": args.eval_split,
+        "quick_test": args.quick_test, "evaluation_users": len(records),
+        "train_examples": min(args.max_train_samples or len(dataset), len(dataset)),
+        "sequence_sha256": hashlib.sha256(SEQUENCE_FILE.read_bytes()).hexdigest(),
+        "code_sha256": hashlib.sha256(b"".join(
+            path.read_bytes() for path in [Path(__file__), *sorted((ROOT / "recommendation").glob("*.py"))]
+        )).hexdigest(),
+    }
+    # Test the same trained weights after selecting settings on validation.
+    training_config = {key: value for key, value in config.items() if key != "eval_split"}
+    run_id = hashlib.sha256(json.dumps(training_config, sort_keys=True).encode()).hexdigest()[:16]
+    checkpoint_dir = MODEL_DIR / "grid_v2" / run_id
     all_results = []
     total_runs = len(variants) * len(seeds)
     current_run = 0
@@ -429,27 +475,21 @@ def main():
                 eval_split=args.eval_split,
                 device=device,
                 force=args.force,
+                checkpoint_dir=checkpoint_dir,
                 max_train_samples=args.max_train_samples
             )
             all_results.append(res)
 
     # Save detailed JSON results
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    json_path = RESULTS_DIR / "ablation_grid_results.json"
-    summary_path = RESULTS_DIR / "ablation_grid_summary.md"
+    output_dir = RESULTS_DIR / "grid_v2" / run_id / args.eval_split
+    output_dir.mkdir(parents=True, exist_ok=True)
+    json_path = output_dir / "ablation_grid_results.json"
+    summary_path = output_dir / "ablation_grid_summary.md"
 
     summary = aggregate_grid_results(all_results)
-
     final_payload = {
-        "config": {
-            "variants": variants,
-            "seeds": seeds,
-            "epochs": args.epochs,
-            "batch_size": args.batch_size,
-            "lr": args.lr,
-            "num_threads": args.num_threads,
-            "eval_split": args.eval_split,
-        },
+        "config": config,
+        "adaptive_minus_fixed": paired_differences(all_results),
         "raw_results": all_results,
         "aggregated_summary": summary
     }
@@ -457,7 +497,7 @@ def main():
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(final_payload, f, indent=2)
 
-    save_summary_table(summary, summary_path, args.eval_split)
+    save_summary_table(summary, summary_path, args.eval_split, config)
 
     print("\n" + "=" * 70)
     print(" ABLATION GRID EXECUTION COMPLETED")
