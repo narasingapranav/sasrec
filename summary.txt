@@ -7,6 +7,25 @@ Adaptive Context Fusion for Sequential Recommendation
 Full system title:
 Adaptive AI-Driven E-commerce Recommendation, Demand Forecasting, Inventory Management and Predictive Caching System
 
+UI SCOPE AND FUTURE DEVELOPMENT | 18 DECEMBER 2026
+=================================================
+The current UI is for the project review only. It demonstrates next-item
+recommendations, displays saved demand forecasts and shows simulated inventory
+and cache results. Catalog clicks build a test history. They do not add items
+to a shopping cart, place orders or change warehouse stock.
+
+Keep the review dashboard separate when building the e-commerce application.
+The following five pages are planned for development after the review.
+
+1. Admin dashboard - Monitor business activity, demand forecasts and stock risks.
+2. Customer page - Browse and search products and see personalized recommendations.
+3. Shopping cart - Add or remove products, change quantities and review totals.
+4. Booking and checkout page - Review the order, place it and receive confirmation.
+5. Inventory page - Manage stock levels, replenishment and stockout alerts.
+
+These pages are future work. The current review dashboard will remain available
+for demonstrations and model testing.
+
 CURRENT RECOMMENDATION PIPELINE | 17 DECEMBER 2026
 =================================================
 This update supersedes the earlier preprocessing, evaluation and grid instructions.
@@ -52,7 +71,7 @@ Earlier scores below are historical. See project_documentation.md for the protoc
   fixed and 32.39% adaptive. Bounded gating awaits training and evaluation.
   Keep these separate from earlier sampled scores and the local demo model.
 
-CURRENT DASHBOARD AND CATALOG | 17 DECEMBER 2026
+REVIEW-ONLY DASHBOARD AND CATALOG | 17 DECEMBER 2026
 =================================================
 This section supersedes historical dashboard and catalog entries 36 and 37.
 See sections 5 and 6 of project_documentation.md for details and examples.

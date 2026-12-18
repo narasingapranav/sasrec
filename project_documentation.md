@@ -1,5 +1,23 @@
 # Adaptive Context Fusion for Sequential Recommendation
 
+**The current UI is for the project review only.** It demonstrates model behavior and displays saved operational reports. The [future development plan](#future-development-plan) describes the five pages planned for the e-commerce application after the review.
+
+## Future development plan
+
+Keep the review dashboard at `/dashboard` available separately for demonstrations and model testing. In the prototype, clicking a product appends its ID to a test history. Selecting **Purchase** changes the model input. Neither action creates an order, charges a customer or updates stock.
+
+The following pages are planned for development after the review. All five are pending.
+
+| Planned page | Intended user | Purpose |
+| --- | --- | --- |
+| Admin dashboard | Administrator | Monitor business activity, review demand forecasts and identify products at risk of running out. |
+| Customer page | Shopper | Browse and search the catalog, view product details and receive personalized recommendations. |
+| Shopping cart | Shopper | Add or remove products, adjust quantities and review the order total before checkout. |
+| Booking and checkout page | Shopper | Review the order, place it and receive confirmation. |
+| Inventory page | Inventory staff | Manage stock levels, review replenishment needs and respond to stockout alerts. |
+
+The planned shopping flow goes from browsing to the cart, then to checkout and confirmation. The admin dashboard will provide an overview for staff. The inventory page will support stock management. The current inventory panel displays simulated quantities and cannot issue replenishment orders.
+
 ## Implementation update, 17 December 2026
 
 **Research question.** Does a learned gate improve next-item ranking over an equal blend when both models receive the same sequence and context? Fixed fusion led on all three seeds. Mean full-catalogue test Recall@10 was 35.09% for fixed fusion and 32.39% for adaptive fusion. Bounded gating is implemented and awaits training and evaluation. The earlier 65.78% and 75.38% sampled scores compared different architectures and training budgets. Their 9.60 percentage point difference cannot establish the gate's effect. The historical 27.43% full-catalogue score also predates this protocol.
@@ -68,6 +86,8 @@ python -m experiments.run_grid --variants fixed adaptive --seeds 42 43 44 --epoc
 The separate forecasting, simulated inventory and offline cache experiments were unchanged. The recommendation results do not measure forecast accuracy or live latency.
 
 ## 5. Dashboard and catalog
+
+This section covers the review prototype only. The instructions below demonstrate recommendations using the current UI.
 
 Run these commands from the repository root with the raw CSVs, processed mapping and local model weights available. Rebuild the catalog after changes to source data.
 
