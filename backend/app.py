@@ -27,6 +27,7 @@ from recommendation.adaptive_fusion import AdaptiveContextSASRec
 from recommendation.evaluate_adaptive import load_neural_weights, prepare_sequences
 from inventory.inventory_manager import assess_stockout_risk, InventoryPolicy
 from caching.cache_simulator import PredictiveCacheSimulator
+from backend.operations import router as operations_router
 from data.product_catalog import get_product_details, load_catalog_cache, get_sorted_catalog_items
 
 # Paths
@@ -44,6 +45,8 @@ app = FastAPI(
     description="Adaptive Context Fusion SASRec with Demand Forecasting, Inventory ROP, and Predictive Caching.",
     version="2.0.0"
 )
+
+app.include_router(operations_router)
 
 app.add_middleware(
     CORSMiddleware,
